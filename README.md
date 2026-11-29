@@ -8,23 +8,24 @@ fonctionnement 100 % hors ligne, aucune permission Android demandée.
 Objectif secondaire : comparer les performances d'un jeu Godot natif avec les jeux
 JavaScript exécutés dans une WebView. La surcouche de mesures (voir plus bas) sert à ça.
 
-## État du prototype (étape 13 du cahier des charges)
+## Contenu (version 0.2)
 
 | Élément | État |
 |---|---|
-| Tatami réglementaire 8 × 8 m + 3 m de sécurité, dojo, gradins, décor | fait |
-| Deux judokas 3D (squelette 65 os), judogi blanc / bleu, ceinture personnalisable | fait |
-| Caméra 3ᵉ personne (suivi, distance auto, recentrage pendant les projections, ralenti ippon) | fait |
-| Déplacements (suri-ashi avant / arrière / latéral), saisie, kuzushi | fait |
-| Technique : **O-soto-gari** (conditions, endurance, fenêtre de défense, animations tori/uke synchronisées) | fait |
-| Ne-waza : **Kesa-gatame** (osaekomi, toketa) | première version |
-| IA (3 difficultés), commandes tactiles + clavier | fait |
-| Règles FIJ : 4 min, ippon / waza-ari / yuko, osaekomi, shido de sortie, hansoku-make, golden score | fait |
-| Combat rapide, entraînement, sélection de difficulté, réglages graphiques | fait |
-| O-goshi, Ippon-seoi-nage, De-ashi-barai, Ko-uchi-gari, Uchi-mata, Tai-otoshi | **à faire** (déclarées dans `scripts/fighter/technique.gd`, sans animation) |
-| Carrière, tournois, progression par ceintures | **à faire** (architecture prévue : `Game.Mode`, `Game.profile_data`) |
-| Sons (arbitre, chutes, public) | **à faire** |
-| Ombres précalculées (lightmaps) | **à faire** (voir « Limites ») |
+| Dojo (tatami réglementaire 8 × 8 m + 3 m, murs, shoji, gradins, décor), éclairage, étalonnage | fait |
+| Deux judokas 3D (65 os), judogi blanc / bleu, ceinture du grade ou personnalisée | fait |
+| **Arbitre 3D** qui se place et fait les gestes officiels (ippon, waza-ari, yuko, mate, osaekomi, toketa, shido, vainqueur) | fait |
+| **7 projections** animées tori / uke synchronisées : O-soto-gari, Ko-uchi-gari, De-ashi-barai, O-goshi, Ippon-seoi-nage, Tai-otoshi, Uchi-mata | fait |
+| Chute différente selon la note (dos = ippon, côté = waza-ari, flanc = yuko, presque ventre = pas de score) | fait |
+| **Kaeshi-waza** : une défense parfaite peut déclencher un contre | fait |
+| Ne-waza : Kesa-gatame (osaekomi, dégagement, toketa) | fait |
+| Règles FIJ : 4 min, ippon / waza-ari / yuko, osaekomi, shido (sortie, **passivité**), hansoku-make, golden score | fait |
+| IA (niveaux continus de facile à difficile) : plans pousser / tirer / côté, anticipation, contre, endurance | fait |
+| **Modes** : combat rapide, **tournoi** (4 tours, médailles), entraînement libre, **didacticiel** guidé en 7 étapes | fait |
+| **Progression** : expérience, ceintures blanche → noire, bilan (victoires, ippons, médailles) sauvegardés | fait |
+| Écran **Techniques** (commandes, descriptions, choix de la technique favorite) | fait |
+| **Sons** synthétisés : chutes, ukemi, saisies, pas, public, acclamations, gong | fait |
+| Ombres précalculées (lightmaps), voix de l'arbitre, autres immobilisations, mode carrière | à faire |
 
 ## Commandes
 
@@ -32,17 +33,29 @@ JavaScript exécutés dans une WebView. La surcouche de mesures (voir plus bas) 
 |---|---|---|
 | Se déplacer | joystick (moitié gauche de l'écran) | ZQSD / WASD / flèches |
 | Saisir | SAISIR | J |
-| Projeter (technique adaptée au déséquilibre) | PROJETER | K |
+| Projeter | PROJETER | K |
 | Défendre (maintenir) / casser la saisie / se dégager au sol (tapoter) | DÉFENSE | L |
-| Technique spéciale (plus coûteuse, plus efficace) | SPÉCIAL | I |
-| Immobiliser (contextuel, après une projection) | IMMOBILISER | U |
+| Technique favorite (plus coûteuse, plus efficace) | SPÉCIAL | I |
+| Immobiliser (après une chute) | IMMOBILISER | U |
 | Pause | bouton II | Échap / P |
 | Mesures de performance | Réglages | F3 |
 
-Principe : saisir, **pousser** l'adversaire (joystick vers lui) pour le déséquilibrer vers
-l'arrière (jauge « Déséquilibre adverse », zone rouge), puis projeter avec O-soto-gari.
-Plus le déséquilibre est grand et l'endurance haute, meilleur est le score. Défendre au bon
-moment (fenêtre de 0,38 s) bloque l'attaque.
+**Choix de la projection** (affiché en bas de l'écran pendant la saisie, avec le
+pourcentage de déséquilibre utile) :
+
+| Joystick au moment de projeter | Technique | Déséquilibre à créer |
+|---|---|---|
+| vers l'adversaire (pousser) | O-soto-gari | arrière |
+| vers soi (tirer) | Ippon-seoi-nage | avant |
+| en diagonale arrière | Tai-otoshi | avant-côté |
+| sur le côté | De-ashi-barai | côté |
+| aucune direction, uke en arrière | Ko-uchi-gari | arrière |
+| aucune direction, uke en avant | O-goshi | avant |
+| bouton SPÉCIAL | technique favorite (Uchi-mata par défaut) | selon la technique |
+
+Plus le déséquilibre est grand et l'endurance haute, meilleure est la note. Défendre au
+début de l'attaque (fenêtre de 0,25 à 0,42 s selon la technique) la bloque ; une défense
+dans les 0,2 premières secondes peut déclencher un contre.
 
 ## Règles appliquées
 
@@ -54,14 +67,14 @@ juillet 2026, fichier `IJF_SOR_Refereeing_Rules`) :
 - yuko : se compte (1, 2, 3…) mais ne s'additionne pas en waza-ari ;
 - osaekomi : 5-9 s yuko, 10-19 s waza-ari, 20 s ippon ; si le temps expire pendant un
   osaekomi, il continue jusqu'à toketa ou au score ;
-- shido pour sortie de l'aire de combat ; 3ᵉ shido = hansoku-make ;
+- shido pour sortie de l'aire de combat et pour non-combativité (45 s sans attaque) ;
+  3ᵉ shido = hansoku-make ;
 - égalité de scores techniques : golden score sans limite de temps, scores et shido
   conservés, premier score technique gagnant ; en golden score, 5 s d'osaekomi = yuko et fin.
 
-Simplifications du prototype : la qualité d'une projection (ippon / waza-ari / yuko) est
-calculée à partir du déséquilibre, de l'endurance et de la défense — l'atterrissage animé
-est le même quelle que soit la note. Seule la sortie de tatami donne un shido (pas encore
-de shido pour passivité, saisies illégales, etc.).
+Simplifications : la note d'une projection est calculée à partir du déséquilibre, de
+l'endurance, de la défense et de la technique ; l'atterrissage animé correspond à la note.
+Pas encore de shido pour saisies illégales, ni de kansetsu-waza / shime-waza.
 
 ## Compiler
 
@@ -110,8 +123,12 @@ sur le téléphone et autoriser l'installation depuis cette source.
     core/scoreboard.gd     règles de score FIJ
     fighter/fighter.gd     judoka : modèle, matériaux partagés, locomotion, endurance, kuzushi
     fighter/pose_solver.gd poses clés -> squelette (cinématique inverse bras/jambes)
-    fighter/judo_anims.gd  toutes les animations de judo (générées au lancement, ~50 ms)
+    fighter/judo_anims.gd  garde, déplacements, chutes, salut, gestes de l'arbitre
+    fighter/judo_throws.gd projections tori / uke et variantes de chute
+    fighter/referee.gd     arbitre
     fighter/technique.gd   base de données des techniques
+    core/tutorial.gd       didacticiel
+    autoload/sfx.gd        sons et ambiance
     ai/ai_controller.gd    IA (facile / normale / difficile)
     camera/match_camera.gd caméra
     env/dojo.gd            dojo, tatami, éclairage, environnement
@@ -120,10 +137,11 @@ sur le téléphone et autoriser l'installation depuis cette source.
 ```
 
 Ajouter une technique : écrire les deux séquences `xxx_tori()` / `xxx_uke()` dans
-`judo_anims.gd` (mêmes instants clés, uke placé à `GRIP_DIST` face à tori), les enregistrer
-dans `build_library()`, puis renseigner `anim_tori`, `anim_uke` et `implemented = true` dans
-`technique.gd`. Le choix de la technique selon la direction du déséquilibre se fait dans
-`Match.on_action()`.
+`judo_throws.gd` (mêmes instants clés, uke placé à `GRIP_DIST` face à tori, clés de chute
+marquées avec `land()`), les déclarer dans `add_to()`, puis ajouter l'entrée dans
+`technique.gd` (`anim`, `impact`, direction du déséquilibre). Le choix selon le joystick se
+fait dans `Match.choose_technique()`. Les sons se régénèrent avec
+`python3 tools/make_sounds.py` (numpy + scipy).
 
 Régénérer le modèle des judokas :
 `blender -b --python tools/blender/build_judoka.py -- "<dossier Universal Base Characters[Standard]>" assets/characters/judoka.glb`
@@ -158,15 +176,19 @@ Mesurées le 25/11/2026 dans le conteneur de développement, **sans GPU** : rend
 est bien plus lent qu'un GPU mobile) ; les appels de dessin et primitives, eux, dépendent
 de la scène et non du matériel.
 
+Version 0.2 (3 personnages : deux judokas + l'arbitre, décor fusionné), mesurée le 29/11/2026 :
+
 | Moteur / profil | Appels de dessin (moy. / max) | Primitives (moy. / max) | VRAM | Temps d'image (rendu logiciel) |
 |---|---|---|---|---|
-| Mobile · Faible | 108 / 126 | 35 942 / 38 795 | 50 Mo | 67,5 ms |
-| Mobile · Moyen | 136 / 150 | 68 785 / 72 346 | 75 Mo | 133 ms |
-| Mobile · Élevé | 133 / 145 | 70 559 / 71 382 | 90 Mo | 133 ms |
-| Compatibility · Moyen | 135 / 150 | 68 362 / 72 020 | 45 Mo | 103 ms |
+| Mobile · Faible | 96 / 104 | 48 328 / 54 915 | 51 Mo | 76,6 ms |
+| Mobile · Moyen | 121 / 129 | 93 660 / 103 152 | 75 Mo | 133 ms |
+| Mobile · Élevé | 121 / 129 | 90 866 / 94 134 | 90 Mo | 133 ms |
+
+Les appels de dessin comprennent l'interface 2D. La fusion du décor ramène 147 boîtes à
+25 maillages ; l'arbitre ajoute environ 18 000 triangles (et autant dans la carte d'ombres).
 
 Autres valeurs mesurées :
-- génération des 25 animations au lancement : 20 à 51 ms (selon la charge du CPU) ;
+- génération des 58 animations au lancement (dont 28 variantes de chute) : 69 à 73 ms ;
 - taille : APK release arm64 **50,3 Mo**, APK debug 52,2 Mo, AAB (arm64 + armv7) 68,4 Mo.
   L'essentiel est le moteur (`libgodot_android.so`, 71 Mo non compressé) ; les ressources
   du jeu pèsent environ 15 Mo. Une version du moteur compilée sans les modules inutiles

@@ -65,9 +65,9 @@ LEG = {"pelvis", "thigh_l", "thigh_r", "calf_l", "calf_r"}
 
 def v_opening(co, margin=0.0):
     # Ouverture en V du col (avant = -Y)
-    if co.y > 0.02 or co.z < 1.30 - margin:
+    if co.y > 0.02 or co.z < 1.40 - margin:
         return False
-    half = 0.012 + (co.z - 1.30) * 0.34 + margin
+    half = 0.010 + (co.z - 1.40) * 0.42 + margin
     return abs(co.x) < half
 
 jacket, pants = set(), set()
@@ -75,7 +75,7 @@ for v in me.vertices:
     co = v.co
     d = dominant(v)
     neck = wsum(v, {"neck_01", "Head"})
-    if neck > 0.35 or co.z > 1.53:
+    if neck > 0.6 or co.z > 1.62 or (co.z > 1.52 and abs(co.x) < 0.075 and co.y < 0.0):
         continue
     if abs(co.x) > 0.64:          # manches arrêtées avant le poignet
         continue

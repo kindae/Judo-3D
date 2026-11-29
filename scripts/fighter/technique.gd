@@ -13,12 +13,14 @@ var kuzushi_dir := Vector2.ZERO
 var min_kuzushi := 0.15   # déséquilibre minimal pour avoir une chance de réussir
 var stamina_cost := 18.0
 var defend_window := 0.38 # secondes pendant lesquelles uke peut bloquer
-var duration := 2.1
-var anim_tori := ""
-var anim_uke := ""
+var anim := ""
+var impact := 1.3
+var input := ""
 var power := 1.0          # multiplicateur de qualité
 var implemented := false
 var description := ""
+
+static var _all: Array[Technique] = []
 
 
 static func make(d: Dictionary) -> Technique:
@@ -28,37 +30,60 @@ static func make(d: Dictionary) -> Technique:
 	return t
 
 
-## Base de données des techniques (ordre d'implémentation progressive).
+## Base de données des techniques (toutes jouables).
+## anim : préfixe des animations (<anim>_tori, <anim>_uke_<résultat>), impact : instant
+## où uke touche le tatami (score annoncé), power : facilité à marquer ippon.
 static func all() -> Array[Technique]:
-	var list: Array[Technique] = [
-		make({"id": "o_soto_gari", "name": "O-soto-gari", "family": "ashi-waza",
-			"kuzushi_dir": Vector2(0.3, -1.0), "min_kuzushi": 0.15, "stamina_cost": 18.0,
-			"defend_window": 0.38, "duration": 2.1, "anim_tori": "osoto_tori", "anim_uke": "osoto_uke",
-			"implemented": true,
-			"description": "Grand fauchage extérieur. Déséquilibrer uke vers l'arrière (pousser) puis faucher sa jambe d'appui."}),
-		make({"id": "o_goshi", "name": "O-goshi", "family": "koshi-waza",
-			"kuzushi_dir": Vector2(0, 1), "stamina_cost": 22.0,
-			"description": "Grande projection de hanche. Déséquilibre vers l'avant."}),
-		make({"id": "ippon_seoi_nage", "name": "Ippon-seoi-nage", "family": "te-waza",
-			"kuzushi_dir": Vector2(0, 1), "stamina_cost": 24.0,
-			"description": "Projection par-dessus l'épaule. Déséquilibre vers l'avant."}),
-		make({"id": "de_ashi_barai", "name": "De-ashi-barai", "family": "ashi-waza",
-			"kuzushi_dir": Vector2(1, 0), "stamina_cost": 10.0, "defend_window": 0.25,
-			"description": "Balayage du pied avancé, au moment où uke déplace son poids."}),
-		make({"id": "ko_uchi_gari", "name": "Ko-uchi-gari", "family": "ashi-waza",
-			"kuzushi_dir": Vector2(0, -1), "stamina_cost": 12.0,
-			"description": "Petit fauchage intérieur. Déséquilibre vers l'arrière."}),
-		make({"id": "uchi_mata", "name": "Uchi-mata", "family": "ashi-waza",
-			"kuzushi_dir": Vector2(0, 1), "stamina_cost": 24.0,
-			"description": "Fauchage par l'intérieur de la cuisse. Déséquilibre vers l'avant."}),
-		make({"id": "tai_otoshi", "name": "Tai-otoshi", "family": "te-waza",
-			"kuzushi_dir": Vector2(0.5, 1), "stamina_cost": 16.0,
-			"description": "Renversement du corps devant la jambe tendue. Déséquilibre avant-droit."}),
-		make({"id": "kesa_gatame", "name": "Kesa-gatame", "family": "osaekomi-waza",
-			"stamina_cost": 8.0, "implemented": true,
-			"description": "Immobilisation en écharpe. Disponible quand l'adversaire est au sol."}),
-	]
-	return list
+	if _all.is_empty():
+		_all = [
+			make({"id": "o_soto_gari", "name": "O-soto-gari", "family": "ashi-waza", "anim": "osoto", "impact": 1.28,
+				"kuzushi_dir": Vector2(0.3, -1.0), "min_kuzushi": 0.15, "stamina_cost": 18.0, "defend_window": 0.38,
+				"implemented": true, "input": "Pousser + Projeter",
+				"description": "Grand fauchage extérieur. Pousser uke vers l'arrière puis faucher sa jambe d'appui."}),
+			make({"id": "ko_uchi_gari", "name": "Ko-uchi-gari", "family": "ashi-waza", "anim": "kouchi", "impact": 1.15,
+				"kuzushi_dir": Vector2(0, -1), "min_kuzushi": 0.08, "stamina_cost": 12.0, "defend_window": 0.32, "power": 0.85,
+				"implemented": true, "input": "Projeter sans direction (uke en arrière)",
+				"description": "Petit fauchage intérieur. Technique rapide et peu coûteuse, efficace sur un uke reculé."}),
+			make({"id": "de_ashi_barai", "name": "De-ashi-barai", "family": "ashi-waza", "anim": "deashi", "impact": 1.0,
+				"kuzushi_dir": Vector2(1, 0), "min_kuzushi": 0.10, "stamina_cost": 10.0, "defend_window": 0.25, "power": 0.9,
+				"implemented": true, "input": "Côté + Projeter",
+				"description": "Balayage du pied avancé au moment où uke déplace son poids sur le côté."}),
+			make({"id": "o_goshi", "name": "O-goshi", "family": "koshi-waza", "anim": "ogoshi", "impact": 1.3,
+				"kuzushi_dir": Vector2(0, 1), "min_kuzushi": 0.15, "stamina_cost": 22.0, "defend_window": 0.42,
+				"implemented": true, "input": "Projeter sans direction (uke en avant)",
+				"description": "Grande projection de hanche. Entrer sous uke, ceinturer et soulever avec les hanches."}),
+			make({"id": "ippon_seoi_nage", "name": "Ippon-seoi-nage", "family": "te-waza", "anim": "seoi", "impact": 1.32,
+				"kuzushi_dir": Vector2(0, 1), "min_kuzushi": 0.18, "stamina_cost": 24.0, "defend_window": 0.42, "power": 1.1,
+				"implemented": true, "input": "Tirer + Projeter",
+				"description": "Projection par-dessus l'épaule. Tirer uke vers l'avant, entrer bas, charger et projeter."}),
+			make({"id": "tai_otoshi", "name": "Tai-otoshi", "family": "te-waza", "anim": "taiotoshi", "impact": 1.26,
+				"kuzushi_dir": Vector2(0.5, 1), "min_kuzushi": 0.15, "stamina_cost": 16.0, "defend_window": 0.40,
+				"implemented": true, "input": "Tirer en diagonale + Projeter",
+				"description": "Renversement du corps par-dessus la jambe tendue, déséquilibre avant-côté."}),
+			make({"id": "uchi_mata", "name": "Uchi-mata", "family": "ashi-waza", "anim": "uchimata", "impact": 1.32,
+				"kuzushi_dir": Vector2(0.3, 1), "min_kuzushi": 0.18, "stamina_cost": 24.0, "defend_window": 0.40, "power": 1.15,
+				"implemented": true, "input": "Spécial (technique favorite par défaut)",
+				"description": "Fauchage par l'intérieur de la cuisse, la jambe monte très haut. Spectaculaire."}),
+			make({"id": "kesa_gatame", "name": "Kesa-gatame", "family": "osaekomi-waza",
+				"stamina_cost": 8.0, "implemented": true, "input": "Immobiliser (au sol)",
+				"description": "Immobilisation en écharpe. Disponible juste après une projection sans ippon."}),
+		]
+	return _all
+
+
+static func throws() -> Array[Technique]:
+	var r: Array[Technique] = []
+	for t in all():
+		if t.anim != "":
+			r.append(t)
+	return r
+
+
+## Efficacité du déséquilibre d'uke pour cette technique (0..1). Les techniques
+## latérales fonctionnent des deux côtés.
+func alignment(k: Vector2) -> float:
+	var d := kuzushi_dir.normalized()
+	return clampf(Vector2(absf(k.x), k.y).dot(Vector2(absf(d.x), d.y)), 0.0, 1.0)
 
 
 static func by_id(tid: String) -> Technique:

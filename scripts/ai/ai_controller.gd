@@ -29,11 +29,18 @@ var _escape_acc := 0.0
 var _watched_attack := false
 
 
-func setup(f: Fighter, opp: Fighter, m: Node, difficulty: int) -> void:
+## level : 0 facile, 1 normal, 2 difficile (les valeurs intermédiaires sont interpolées).
+func setup(f: Fighter, opp: Fighter, m: Node, level: float) -> void:
 	fighter = f
 	opponent = opp
 	match_node = m
-	p = PARAMS[difficulty]
+	level = clampf(level, 0.0, 2.0)
+	var lo: Dictionary = PARAMS[int(floor(level)) if level < 2.0 else 1]
+	var hi: Dictionary = PARAMS[mini(int(floor(level)) + 1, 2)]
+	var w: float = level - floor(level) if level < 2.0 else 1.0
+	p = {}
+	for k in lo:
+		p[k] = lerpf(lo[k], hi[k], w)
 
 
 func _process(dt: float) -> void:
@@ -141,19 +148,36 @@ func _grip_play(dt: float) -> void:
 			_think = 0.4
 			match_node.on_action(fighter, "grip")
 		return
-	# exploiter le déséquilibre du joueur
-	var k := opponent.kuzushi
-	var back := -k.y
-	if back > p["throw_k"] and fighter.tech_cooldown <= 0.0 and fighter.stamina > 20.0:
-		match_node.on_action(fighter, "throw")
-		return
-	# construire le kuzushi : pousser le joueur vers l'arrière (pour O-soto-gari)
+	# plan d'attaque : pousser (O-soto / Ko-uchi), tirer (Seoi-nage, O-goshi, Tai-otoshi),
+	# déplacer sur le côté (De-ashi-barai) ; on projette quand le déséquilibre est aligné.
 	var d := _dir_to_opp().normalized()
 	if _think <= 0.0:
-		_think = randf_range(0.5, 1.1)
-		_plan = "push" if randf() < 0.75 else "pull"
-	var want := d if _plan == "push" else -d * 0.6
+		_think = randf_range(0.6, 1.3)
+		var r := randf()
+		_plan = "push" if r < 0.38 else ("pull" if r < 0.72 else ("side" if r < 0.9 else "diag"))
+		_circle = -_circle if randf() < 0.5 else _circle
+	var want := Vector2.ZERO
+	match _plan:
+		"push":
+			want = d
+		"pull":
+			want = -d * 0.8
+		"side":
+			want = Vector2(-d.y, d.x) * _circle
+		"diag":
+			want = (-d + Vector2(-d.y, d.x) * _circle).normalized() * 0.9
 	fighter.move_input = want * p["push"]
+	if fighter.tech_cooldown <= 0.0 and fighter.stamina > 22.0:
+		var tech: Technique = match_node.choose_technique(fighter, false)
+		var align := tech.alignment(opponent.kuzushi)
+		if align > p["throw_k"]:
+			match_node.on_action(fighter, "throw")
+			return
+		# technique favorite quand le joueur est fortement penché vers l'avant
+		var sp: Technique = match_node.choose_technique(fighter, true)
+		if sp.alignment(opponent.kuzushi) > p["throw_k"] + 0.1 and fighter.stamina > 45.0 and randf() < 0.5:
+			match_node.on_action(fighter, "special")
+			return
 	# attaque opportuniste (moins efficace) de temps en temps
 	if randf() < 0.05 * dt * p["aggr"] and fighter.stamina > 50.0:
 		match_node.on_action(fighter, "throw")

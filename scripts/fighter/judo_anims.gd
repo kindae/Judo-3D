@@ -10,7 +10,8 @@ extends RefCounted
 const GRIP_DIST := 0.62
 const LIB_NAME := "judo"
 
-## Décalage (repère corps) à reporter sur la position du judoka à la fin d'une animation.
+## Décalages de fin (repère corps). La table complète, avec orientation, est
+## JudoThrows.ends (remplie à la construction de la bibliothèque).
 const END_OFFSET := {
 	"osoto_tori": Vector3(0.16, 0.0, 0.22),
 	"getup": Vector3(0.0, 0.0, -0.62),
@@ -153,46 +154,6 @@ static func osoto_tori() -> Array:
 	]
 
 
-static func osoto_uke() -> Array:
-	var g := grip()
-	var l := lying()
-	return [
-		[0.0, g],
-		[0.28, m(g, {  # kuzushi vers l'arrière, poids sur le talon droit
-			"hips": Vector3(0.0, -0.05, -0.08), "spine": Vector3(-10, 8, 0), "neck": Vector3(6, 0, 0),
-			"foot_r": Vector3(-0.15, 0.087, 0.06), "foot_l": Vector3(0.18, 0.12, -0.02), "toe_l": 25.0,
-			"hand_r": Vector3(-0.10, 1.24, 0.34), "hand_l": Vector3(0.28, 1.16, 0.34),
-		})],
-		[0.55, m(g, {
-			"hips": Vector3(-0.03, -0.06, -0.14), "spine": Vector3(-20, 12, 0), "neck": Vector3(14, 0, 0),
-			"foot_r": Vector3(-0.14, 0.087, 0.04), "foot_l": Vector3(0.20, 0.20, 0.04), "toe_l": 30.0,
-			"hand_r": Vector3(-0.12, 1.30, 0.28), "hand_l": Vector3(0.32, 1.22, 0.28),
-		})],
-		[0.82, m(g, {  # la jambe droite est fauchée
-			"root_rot": Vector3(-24, 0, 0), "root_pos": Vector3(0, 0.075, 0.14),
-			"hips": Vector3(0, -0.15, 0), "spine": Vector3(-10, 10, 0), "neck": Vector3(22, 0, 0),
-			"foot_r": Vector3(-0.12, 0.42, 0.42), "knee_r": Vector3(0, 0.4, 1), "toe_r": -30.0,
-			"foot_l": Vector3(0.18, 0.06, -0.10), "toe_l": 20.0,
-			"hand_r": Vector3(-0.14, 1.28, 0.30), "hand_l": Vector3(0.40, 1.20, 0.18),
-		})],
-		[1.05, m(l, {  # en l'air
-			"root_rot": Vector3(-62, 0, 0), "root_pos": Vector3(0, 0.22, -0.08),
-			"hips": Vector3(0, -0.5, 0), "spine": Vector3(8, 0, 0), "neck": Vector3(30, 0, 0),
-			"foot_r": Vector3(-0.12, -0.05, 0.62), "foot_l": Vector3(0.17, -0.10, 0.48),
-			"knee_r": Vector3(0, 0.5, 1), "knee_l": Vector3(0, 0.5, 1), "toe_l": -20.0, "toe_r": -20.0,
-			"hand_r": Vector3(-0.16, 1.15, 0.40), "hand_l": Vector3(0.52, 1.10, 0.05),
-		})],
-		[1.28, m(l, {  # impact + ukemi : la main gauche frappe le tatami
-			"spine": Vector3(14, 0, 0), "neck": Vector3(32, 0, 0),
-			"foot_r": Vector3(-0.14, -0.40, 0.34), "foot_l": Vector3(0.18, -0.44, 0.26),
-			"knee_r": Vector3(0, 0.5, 1), "knee_l": Vector3(0, 0.5, 1), "toe_l": -40.0, "toe_r": -40.0,
-			"hand_l": Vector3(0.55, 0.92, -0.08), "hand_r": Vector3(-0.30, 1.00, 0.30),
-		})],
-		[1.7, m(l, {"hand_r": Vector3(-0.36, 0.90, 0.10), "neck": Vector3(18, 0, 0)})],
-		[2.1, l],
-	]
-
-
 # ------------------------------------------------------------------ autres séquences
 static func getup() -> Array:
 	var l := lying()
@@ -311,6 +272,54 @@ static func pinned_uke() -> Array:
 	return [[0.0, l], [0.4, push], [0.9, l]]
 
 
+# ------------------------------------------------------------------ arbitre (gestes FIJ)
+static func ref_stand() -> Dictionary:
+	return m(stand(), {"foot_l": Vector3(0.14, 0.087, -0.02), "foot_r": Vector3(-0.14, 0.087, -0.02),
+		"hand_l": Vector3(0.22, 0.84, 0.02), "hand_r": Vector3(-0.22, 0.84, 0.02)})
+
+
+static func _gesture(pose: Dictionary, hold := 1.2) -> Array:
+	var s := ref_stand()
+	var g := m(s, pose)
+	return [[0.0, s], [0.3, g], [0.3 + hold, g], [0.6 + hold, s]]
+
+
+static func ref_gestures() -> Dictionary:
+	var up := {"hand_r": Vector3(-0.14, 2.02, 0.08), "elbow_r": Vector3(-1, 0, -0.2)}
+	return {
+		# ippon : bras levé au-dessus de la tête, paume vers l'avant
+		"ref_ippon": [_gesture(up, 1.6), 2.2],
+		# waza-ari : bras sur le côté à hauteur d'épaule
+		"ref_wazaari": [_gesture({"hand_r": Vector3(-0.70, 1.44, 0.06), "elbow_r": Vector3(0, -1, -0.3)}, 1.4), 2.0],
+		# yuko : bras sur le côté, 45° vers le bas
+		"ref_yuko": [_gesture({"hand_r": Vector3(-0.56, 1.02, 0.08), "elbow_r": Vector3(0, -1, -0.3)}, 1.4), 2.0],
+		# mate : bras tendu vers l'avant à hauteur d'épaule, paume vers le chronométreur
+		"ref_mate": [_gesture({"hand_r": Vector3(-0.16, 1.44, 0.48), "elbow_r": Vector3(-1, -0.4, 0)}, 0.9), 1.5],
+		# hajime : pas en avant, bras ouverts
+		"ref_hajime": [_gesture({"hand_r": Vector3(-0.30, 1.05, 0.30), "hand_l": Vector3(0.30, 1.05, 0.30),
+			"foot_r": Vector3(-0.14, 0.087, 0.16)}, 0.6), 1.2],
+		# shido : index pointé vers le judoka sanctionné
+		"ref_shido": [_gesture({"hand_r": Vector3(-0.10, 1.36, 0.52), "elbow_r": Vector3(-1, -1, 0), "spine": Vector3(6, 0, 0)}, 1.2), 1.8],
+		# victoire : bras levé en diagonale vers le vainqueur
+		"ref_winner": [_gesture({"hand_r": Vector3(-0.46, 1.78, 0.24), "elbow_r": Vector3(-1, 0, -0.3)}, 2.4), 3.0],
+	}
+
+
+static func ref_osaekomi() -> Array:
+	# bras tendu vers les combattants, buste penché, maintenu pendant l'immobilisation
+	var p := m(ref_stand(), {"hips": Vector3(0, -0.06, -0.04), "spine": Vector3(24, 0, 0), "neck": Vector3(-14, 0, 0),
+		"hand_r": Vector3(-0.16, 1.02, 0.56), "elbow_r": Vector3(-1, 0, 0), "foot_r": Vector3(-0.16, 0.087, 0.16)})
+	var p2 := m(p, {"spine": Vector3(25, 0, 0)})
+	return [[0.0, p], [0.8, p2], [1.6, p]]
+
+
+static func ref_toketa() -> Array:
+	var s := ref_stand()
+	var a := m(s, {"hand_r": Vector3(-0.32, 1.30, 0.44), "elbow_r": Vector3(-1, -1, 0)})
+	var b := m(s, {"hand_r": Vector3(0.02, 1.30, 0.46), "elbow_r": Vector3(-1, -1, 0)})
+	return [[0.0, s], [0.25, a], [0.45, b], [0.65, a], [0.85, b], [1.05, a], [1.4, s]]
+
+
 # ------------------------------------------------------------------ bibliothèque
 static func hand_pose() -> Dictionary:
 	var out := {}
@@ -322,6 +331,11 @@ static func hand_pose() -> Dictionary:
 		var a: Array = data["Sword_Idle"][k]
 		out[k] = Quaternion(a[0], a[1], a[2], a[3])
 	return out
+
+
+## Décalage {pos, yaw} à reporter sur le judoka à la fin de l'animation, ou {}.
+static func end_data(anim_name: String) -> Dictionary:
+	return JudoThrows.ends.get(anim_name, {})
 
 
 static func build_library(skel: Skeleton3D) -> AnimationLibrary:
@@ -343,8 +357,19 @@ static func build_library(skel: Skeleton3D) -> AnimationLibrary:
 		var sp := 0.62 if d in ["left", "right"] else 0.8
 		lib.add_animation("walk_" + d, s.make_animation(_walk(g, dirs[d], sp, 0.6), 0.6, true))
 		lib.add_animation("gwalk_" + d, s.make_animation(_walk(gr, dirs[d], sp * 0.8, 0.7), 0.7, true))
-	lib.add_animation("osoto_tori", s.make_animation(osoto_tori(), 2.6, false))
-	lib.add_animation("osoto_uke", s.make_animation(osoto_uke(), 2.1, false))
+	JudoThrows.add_to(lib, s)
+	# arbitre
+	var rs := ref_stand()
+	lib.add_animation("ref_idle", s.make_animation([[0.0, rs], [1.5, m(rs, {"spine": Vector3(3, 0, 0)})], [3.0, rs]], 3.0, true))
+	for d in dirs:
+		var sp := 0.9 if d in ["left", "right"] else 1.1
+		lib.add_animation("rwalk_" + d, s.make_animation(_walk(rs, dirs[d], sp, 0.7), 0.7, true))
+	var gs := ref_gestures()
+	for k in gs:
+		lib.add_animation(k, s.make_animation(gs[k][0], gs[k][1], false))
+	lib.add_animation("ref_osaekomi", s.make_animation(ref_osaekomi(), 1.6, true))
+	lib.add_animation("ref_toketa", s.make_animation(ref_toketa(), 1.4, false))
+	JudoThrows.ends["getup"] = {"pos": END_OFFSET["getup"], "yaw": 0.0}
 	lib.add_animation("down", s.make_animation([[0.0, lying()], [1.0, lying()]], 1.0, true))
 	lib.add_animation("getup", s.make_animation(getup(), 1.4, false))
 	lib.add_animation("rei", s.make_animation(rei(), 2.6, false))

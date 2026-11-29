@@ -19,7 +19,9 @@ func _start():
 	if args[0] == "menu":
 		change_scene_to_file("res://scenes/main_menu.tscn")
 	else:
-		game.mode = 1 if args[0] == "training" else 0
+		game.mode = {"match": 0, "training": 1, "tournament": 2, "tutorial": 3}[args[0]]
+		if game.mode == 2:
+			game.new_tournament()
 		change_scene_to_file("res://scenes/match.tscn")
 func _initialize():
 	args = OS.get_cmdline_user_args()

@@ -53,6 +53,7 @@ static func button(text: String, primary := false, size := 24) -> Button:
 	b.add_theme_color_override("font_color", fc)
 	b.add_theme_color_override("font_hover_color", fc)
 	b.add_theme_color_override("font_pressed_color", fc)
+	b.pressed.connect(func(): Sfx.play("click", -4.0, 0.0))
 	return b
 
 

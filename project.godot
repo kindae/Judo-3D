@@ -7,7 +7,7 @@ config_version=5
 
 config/name="Judo 3D"
 config/description="Jeu de judo 3D natif pour Android (prototype)."
-config/version="0.1.0"
+config/version="0.2.0"
 run/main_scene="res://scenes/main_menu.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 run/max_fps=60
@@ -19,6 +19,7 @@ config/icon="res://icon.svg"
 
 Settings="*res://scripts/autoload/settings.gd"
 Game="*res://scripts/autoload/game.gd"
+Sfx="*res://scripts/autoload/sfx.gd"
 
 [debug]
 
