@@ -6,6 +6,7 @@ extends RefCounted
 ## l'origine est au sol entre ses pieds. Une pose est un Dictionary :
 ##   root_rot  : Vector3 (degrés) rotation de tout le corps autour de l'origine (chutes)
 ##   root_pos  : Vector3 déplacement de tout le corps
+##   root_roll : float (degrés) rotation autour de l'axe long du corps
 ##   hips      : Vector3 décalage du bassin (le haut du corps suit, les jambes s'adaptent)
 ##   hips_rot  : Vector3 (degrés) rotation du bassin (x>0 : bascule vers l'avant)
 ##   spine     : Vector3 (degrés) flexion du dos répartie sur 3 vertèbres (x>0 : vers l'avant)
@@ -93,6 +94,8 @@ func solve(p: Dictionary) -> Dictionary:
 	var out_pos: Array[Vector3] = []
 	out_pos.resize(n)
 	var body := Basis.from_euler(_rad(p.get("root_rot", Vector3.ZERO)))
+	if p.has("root_roll"):   # rotation autour de l'axe long du corps (chute sur le côté)
+		body = body * Basis(Vector3.UP, deg_to_rad(p["root_roll"]))
 	var body_t := Transform3D(body, p.get("root_pos", Vector3.ZERO))
 	var joints := {}  # coudes/genoux calculés
 

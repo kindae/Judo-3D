@@ -40,6 +40,7 @@ var cur_anim := ""
 var blob: MeshInstance3D
 var _pelvis_idx := 1
 var _time := 0.0
+var _step_t := 0.0
 
 static var _mats := {}
 
@@ -166,10 +167,12 @@ func restart(anim_name: String, blend := 0.12) -> void:
 
 func _on_anim_finished(full_name: StringName) -> void:
 	var a := String(full_name).get_slice("/", 1)
-	if JudoAnims.END_OFFSET.has(a):
-		# on reporte le déplacement de l'animation sur la position du judoka
-		var off: Vector3 = JudoAnims.END_OFFSET[a]
+	var e := JudoAnims.end_data(a)
+	if not e.is_empty():
+		# on reporte le déplacement (et la rotation) de l'animation sur le judoka
+		var off: Vector3 = e["pos"]
 		global_position += global_basis * Vector3(off.x, 0, off.z)
+		rotation.y += deg_to_rad(e["yaw"])
 		cur_anim = ""
 	anim_done.emit(a)
 
@@ -208,6 +211,10 @@ func spend(amount: float) -> bool:
 		return false
 	stamina -= amount
 	return true
+
+
+func is_lying() -> bool:
+	return cur_anim == "down" or cur_anim == "pinned_uke" or "_uke" in cur_anim
 
 
 func pelvis_world() -> Vector3:
@@ -259,6 +266,11 @@ func update_locomotion(dt: float, opponent_pos: Vector3) -> Vector3:
 		else:
 			a = prefix + ("left" if l > 0 else "right")
 		play(a, 0.2, clampf(mv.length() * 1.1, 0.5, 1.2))
+	if mv.length() > 0.3:
+		_step_t -= dt * mv.length()
+		if _step_t <= 0.0:
+			_step_t = 0.32
+			Sfx.play("step", -16.0 if side == 0 else -20.0, 0.15)
 	var speed := GRIP_SPEED if gripping else (WALK_SPEED if absf(f) >= absf(l) else SIDE_SPEED)
 	if defending:
 		speed *= 0.5
@@ -271,7 +283,7 @@ func _update_blob() -> void:
 	if blob == null:
 		return
 	var p := pelvis_world()
-	var lying := state in [S.DOWN, S.PINNED, S.THROWN] and cur_anim in ["down", "pinned_uke", "osoto_uke"]
+	var lying := is_lying()
 	blob.global_position = Vector3(p.x, 0.062, p.z)
 	var h := clampf(p.y, 0.1, 1.0)
 	var s := 0.85 + (1.0 - h) * 0.6

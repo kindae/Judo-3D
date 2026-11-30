@@ -18,6 +18,7 @@ var fill: DirectionalLight3D
 var env: Environment
 
 static var _mat_cache := {}
+var _batches := {}
 
 
 func _ready() -> void:
@@ -34,6 +35,7 @@ func build() -> void:
 	_bleachers()
 	if Settings.profile()["decor"]:
 		_decorations()
+	_flush_boxes()
 	_apply_quality()
 
 
@@ -82,16 +84,30 @@ func flat_mat(c: Color, rough := 0.8, emission := 0.0, metal := 0.0) -> Standard
 	return m
 
 
-func box(size: Vector3, pos: Vector3, mat: Material, parent: Node = self) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var b := BoxMesh.new()
-	b.size = size
-	mi.mesh = b
-	mi.position = pos
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(mi)
-	return mi
+## Boîte statique. Les boîtes sont regroupées par matériau puis fusionnées en un seul
+## maillage (un appel de dessin par matériau) par _flush_boxes().
+func box(size: Vector3, pos: Vector3, mat: Material, _parent: Node = self) -> void:
+	if not _batches.has(mat):
+		_batches[mat] = []
+	_batches[mat].append([size, pos])
+
+
+func _flush_boxes() -> void:
+	var count := 0
+	for mat in _batches:
+		var st := SurfaceTool.new()
+		for b in _batches[mat]:
+			var bm := BoxMesh.new()
+			bm.size = b[0]
+			st.append_from(bm, 0, Transform3D(Basis.IDENTITY, b[1]))
+			count += 1
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+	print("[Dojo] %d boîtes fusionnées en %d maillages" % [count, _batches.size()])
+	_batches.clear()
 
 
 func plane(size: Vector2, pos: Vector3, rot_deg: Vector3, mat: Material) -> MeshInstance3D:

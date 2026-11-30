@@ -13,6 +13,9 @@ var dojo: Dojo
 var fighters: Array[Fighter] = []
 var player: Fighter
 var cpu: Fighter
+var referee: Referee
+var tutorial: Tutorial
+var passivity := [0.0, 0.0]   # temps de combat sans attaque, par judoka
 var camera: MatchCamera
 var pc: PlayerController
 var ai: AIController
@@ -27,24 +30,37 @@ var osae := {}
 var _mate_reason := ""
 var _mate_step := 0
 var _slowmo_until := -1.0
+var _slowmo_at := -1.0
+
+## Événements du combat pour l'arbitre, le son et les statistiques :
+## hajime, mate, attack, blocked, impact, ippon, waza-ari, yuko, noscore, osaekomi,
+## toketa, shido, grip, end, golden.
+signal judo_event(kind: String, side: int)
 var _clock := 0.0
 
 
 func _ready() -> void:
-	training = Game.mode == Game.Mode.TRAINING
+	training = Game.mode in [Game.Mode.TRAINING, Game.Mode.TUTORIAL]
 	dojo = Dojo.new()
 	dojo.name = "Dojo"
 	add_child(dojo)
-	var belt: Color = Settings.BELTS.get(Settings.belt_color, Color.BLACK)
 	for s in 2:
 		var f := Fighter.new()
 		add_child(f)
-		f.setup(s, "Vous" if s == 0 else "CPU · " + Settings.difficulty_name(), belt if s == 0 else Settings.BELTS["black"], s)
+		if s == 0:
+			f.setup(0, "Vous", Settings.player_belt_color(), 0)
+		else:
+			f.setup(1, Game.opponent_name(), Settings.BELTS[Game.opponent_belt()], 1)
 		fighters.append(f)
 	player = fighters[0]
 	cpu = fighters[1]
 	player.opponent = cpu
 	cpu.opponent = player
+	referee = Referee.new()
+	add_child(referee)
+	referee.setup_referee(self)
+	referee.global_position = Vector3(0, Dojo.TATAMI_H, -2.5)
+	referee.face_towards(Vector3.ZERO, 0.0)
 	camera = MatchCamera.new()
 	camera.player = player
 	camera.opponent = cpu
@@ -56,7 +72,7 @@ func _ready() -> void:
 	pc.camera = camera
 	add_child(pc)
 	ai = AIController.new()
-	ai.setup(cpu, player, self, Settings.difficulty)
+	ai.setup(cpu, player, self, Game.opponent_level())
 	ai.passive = training
 	add_child(ai)
 	if training:
@@ -64,17 +80,26 @@ func _ready() -> void:
 	if Game.autoplay:
 		pc.fighter = null
 		var ai2 := AIController.new()
-		ai2.setup(player, cpu, self, Settings.Difficulty.NORMAL)
+		ai2.setup(player, cpu, self, 1.0)
 		add_child(ai2)
 	hud = preload("res://scripts/ui/hud.gd").new()
 	hud.match_node = self
 	add_child(hud)
+	Sfx.attach(self)
+	if Game.mode == Game.Mode.TUTORIAL:
+		tutorial = Tutorial.new()
+		tutorial.match_node = self
+		add_child(tutorial)
 	_place_at_start()
 	camera.snap()
 	_set_phase(Phase.INTRO)
 	for f in fighters:
 		f.restart("rei", 0.0)
+	referee._gesture("rei", 2.6)
 	hud.announce("REI", 1.4)
+	if Game.mode == Game.Mode.TOURNAMENT and not Game.tournament.is_empty():
+		var rd: int = Game.tournament["round"]
+		hud.hint("Tournoi · %s · contre %s" % [Game.ROUND_NAMES[rd], Game.opponent_name()], 4.0)
 
 
 func _place_at_start() -> void:
@@ -142,6 +167,7 @@ func on_action(f: Fighter, a: String) -> void:
 			if not f.spend(4.0):
 				return
 			f.has_grip = true
+			judo_event.emit("grip", f.side)
 			if not engaged:
 				engaged = true
 				for x in fighters:
@@ -167,11 +193,11 @@ func on_action(f: Fighter, a: String) -> void:
 				if f == player and phase == Phase.FIGHT and not f.has_grip:
 					hud.hint("Saisissez d'abord l'adversaire")
 				return
-			var tech := Technique.by_id("o_soto_gari")
-			var cost := tech.stamina_cost * (1.6 if a == "special" else 1.0)
+			var tech := choose_technique(f, a == "special")
+			var cost := tech.stamina_cost * (1.3 if a == "special" else 1.0)
 			if not f.spend(cost):
 				if f == player:
-					hud.hint("Pas assez d'endurance")
+					hud.hint("Pas assez d'endurance pour %s" % tech.name)
 				return
 			_start_throw(f, tech, a == "special")
 		"pin":
@@ -245,11 +271,30 @@ func _hajime() -> void:
 		f.set_state(Fighter.S.FREE)
 		f.play("guard", 0.3)
 	hud.announce("HAJIME !", 1.0)
+	judo_event.emit("hajime", -1)
 
+
+const PASSIVITY_TIME := 45.0
 
 func _fight(dt: float) -> void:
 	var a := player
 	var b := cpu
+	# non-combativité : shido après 45 s de combat sans attaque (règle FIJ)
+	if not training:
+		for f in fighters:
+			passivity[f.side] += dt
+			if passivity[f.side] > PASSIVITY_TIME:
+				passivity = [0.0, 0.0]
+				var msg := board.add_shido(f.side)
+				hud.announce("MATE · %s (passivité)" % msg, 1.8)
+				judo_event.emit("shido", f.side)
+				if board.is_over():
+					_end_match()
+				else:
+					_mate("")
+				return
+			if f == player and passivity[0] > PASSIVITY_TIME - 10.0 and passivity[0] - dt <= PASSIVITY_TIME - 10.0:
+				hud.hint("Attention : attaquez, sinon shido pour passivité !")
 	if engaged:
 		# les deux judokas se déplacent ensemble ; le plus engagé entraîne l'autre
 		var da := a.update_locomotion(dt, b.global_position)
@@ -286,6 +331,7 @@ func _fight(dt: float) -> void:
 			if absf(p.x) > Dojo.CONTEST_HALF + 0.15 or absf(p.y) > Dojo.CONTEST_HALF + 0.15:
 				var msg := board.add_shido(f.side)
 				hud.announce("MATE · %s (sortie)" % msg, 1.6)
+				judo_event.emit("shido", f.side)
 				if board.is_over():
 					_end_match()
 				else:
@@ -325,21 +371,62 @@ func _apply_kuzushi(tori: Fighter, uke: Fighter, dt: float) -> void:
 
 
 # ------------------------------------------------------------------ projections
-func _start_throw(tori: Fighter, tech: Technique, special: bool) -> void:
+## Technique déclenchée par « Projeter » : direction du joystick (pousser, tirer,
+## diagonale arrière, côté) ou, sans direction, déséquilibre actuel d'uke.
+func choose_technique(f: Fighter, special := false) -> Technique:
+	if special:
+		var t := Technique.by_id(Settings.tokui_waza)
+		return t if t != null else Technique.by_id("uchi_mata")
+	var mv := f.move_input.limit_length(1.0)
+	var to_opp := f.opponent.global_position - f.global_position
+	to_opp.y = 0
+	to_opp = to_opp.normalized()
+	var left := Vector3.UP.cross(to_opp)
+	var w := Vector3(mv.x, 0, mv.y)
+	var fw := w.dot(to_opp)
+	var sd := w.dot(left)
+	if mv.length() > 0.35:
+		var n := mv.length()
+		if fw > 0.6 * n:
+			return Technique.by_id("o_soto_gari")
+		if fw < -0.75 * n:
+			return Technique.by_id("ippon_seoi_nage")
+		if fw < -0.2 * n:
+			return Technique.by_id("tai_otoshi")
+		return Technique.by_id("de_ashi_barai")
+	var k := f.opponent.kuzushi
+	if k.length() < 0.15 or (k.y < 0 and absf(k.y) >= absf(k.x)):
+		return Technique.by_id("ko_uchi_gari")
+	if absf(k.x) > absf(k.y):
+		return Technique.by_id("de_ashi_barai")
+	return Technique.by_id("o_goshi")
+
+
+func _start_throw(tori: Fighter, tech: Technique, special: bool, counter := false) -> void:
 	var uke := tori.opponent
 	_set_phase(Phase.THROW)
 	tori.set_state(Fighter.S.ATTACK)
 	uke.set_state(Fighter.S.THROWN)
+	tori.face_lock = true
+	uke.face_lock = true
 	# placement exact : uke face à tori, à distance de saisie
 	tori.face_towards(uke.global_position, 0.0)
 	uke.global_position = tori.global_position + tori.forward() * JudoAnims.GRIP_DIST
 	uke.face_towards(tori.global_position, 0.0)
-	tori.restart(tech.anim_tori, 0.1)
-	uke.restart(tech.anim_uke, 0.1)
+	tori.restart(tech.anim + "_tori", 0.1)
+	uke.restart(JudoThrows.uke_anim(tech.anim, "ippon"), 0.1)
 	throw_info = {"tori": tori, "uke": uke, "tech": tech, "t": 0.0, "window": tech.defend_window,
-		"decided": false, "blocked": false, "scored": false, "special": special, "start_clock": _clock, "result": ""}
+		"decided": false, "blocked": false, "scored": false, "landed": false, "special": special,
+		"counter": counter, "start_clock": _clock, "result": "", "perfect": false}
 	camera.focus_override = uke
-	hud.technique(tech.name + (" (spécial)" if special else ""), tori == player)
+	var label := tech.name
+	if counter:
+		label = "Kaeshi-waza : " + tech.name
+	elif special:
+		label += " (spécial)"
+	hud.technique(label, tori == player)
+	passivity[tori.side] = 0.0
+	judo_event.emit("attack", tori.side)
 
 
 func _throw(dt: float) -> void:
@@ -354,9 +441,17 @@ func _throw(dt: float) -> void:
 		_decide_throw(ti)
 		if ti["blocked"]:
 			return
-		if Settings.slow_motion and ti["result"] == "ippon":
-			Engine.time_scale = 0.35
-			_slowmo_until = _clock + 0.45
+		# variante de chute selon la note : identique à « ippon » jusqu'à l'impact
+		var res: String = ti["result"]
+		if res != "ippon":
+			uke.restart(JudoThrows.uke_anim(tech.anim, res), 0.0)
+			uke.anim.seek(t, true)
+		if Settings.slow_motion and res == "ippon":
+			_slowmo_at = _clock + (tech.impact - t) - 0.35
+	if _slowmo_at > 0.0 and _clock >= _slowmo_at:
+		_slowmo_at = -1.0
+		Engine.time_scale = 0.35
+		_slowmo_until = _clock + 0.5
 	if ti["blocked"]:
 		if t > tech.defend_window + 0.75:
 			camera.focus_override = null
@@ -365,34 +460,44 @@ func _throw(dt: float) -> void:
 				f.face_lock = false
 			tori.tech_cooldown = 1.2
 			_set_phase(Phase.FIGHT)
+			if ti["perfect"]:
+				_counter(uke, tech)
 		return
-	if not ti["scored"] and t >= 1.28:
+	if not ti["scored"] and t >= tech.impact:
 		ti["scored"] = true
-		camera.shake(1.0)
+		camera.shake(1.4 if ti["result"] == "ippon" else 0.9)
+		judo_event.emit("impact", tori.side)
 		var res: String = ti["result"]
 		if res == "":
 			hud.announce("Pas de score", 1.2)
+			judo_event.emit("noscore", tori.side)
 		else:
 			var msg := board.add_score(tori.side, res)
 			hud.announce(msg, 1.8)
+			judo_event.emit(res, tori.side)
 			_training_continue()
-	if t >= 2.1 and uke.state == Fighter.S.THROWN:
+	# fin de la chute (animation d'uke terminée, position reportée)
+	if ti["scored"] and not ti["landed"] and not uke.anim.is_playing():
+		ti["landed"] = true
 		uke.set_state(Fighter.S.DOWN)
-		uke.play("down", 0.1)
-	if t >= 2.15:
+		uke.play("down", 0.0)
 		camera.focus_override = null
 		if board.is_over():
 			_end_match()
 			return
 		_set_phase(Phase.NEWAZA)
 		if tori == player:
-			hud.hint("Appuyez sur IMMOBILISER pour enchaîner au sol (kesa-gatame)")
-		tori.anim_done.connect(_on_tori_recovered.bind(tori), CONNECT_ONE_SHOT)
+			hud.hint("IMMOBILISER pour enchaîner au sol (kesa-gatame)")
+		if not tori.anim.is_playing():
+			_on_tori_recovered("", tori)
+		else:
+			tori.anim_done.connect(_on_tori_recovered.bind(tori), CONNECT_ONE_SHOT)
 
 
 func _on_tori_recovered(_a: String, tori: Fighter) -> void:
 	if tori.state == Fighter.S.ATTACK:
 		tori.set_state(Fighter.S.FREE)
+		tori.face_lock = false
 		tori.play("guard", 0.0)
 
 
@@ -400,27 +505,35 @@ func _decide_throw(ti: Dictionary) -> void:
 	var tori: Fighter = ti["tori"]
 	var uke: Fighter = ti["uke"]
 	var tech: Technique = ti["tech"]
-	var dirv := tech.kuzushi_dir.normalized()
-	var align := clampf(uke.kuzushi.dot(dirv), 0.0, 1.0)
-	var defended := uke.defending or (_clock - uke.last_defend_press) < tech.defend_window + 0.05
+	var align := tech.alignment(uke.kuzushi)
+	var since_press := _clock - uke.last_defend_press
+	var defended := uke.defending or since_press < tech.defend_window + 0.05
+	# défense parfaite : déclenchée dans les tout premiers instants de l'attaque
+	var press_rel: float = uke.last_defend_press - ti["start_clock"]
+	var perfect := press_rel >= -0.05 and press_rel <= 0.20
 	var block_chance := 0.0
 	if defended:
 		block_chance = clampf(0.92 - align * 0.6 + (uke.stamina - tori.stamina) / 400.0, 0.12, 0.95)
 	if align < tech.min_kuzushi:
 		block_chance = maxf(block_chance, 0.55)   # sans kuzushi, uke reste solide
+	if ti["counter"]:
+		block_chance *= 0.5   # contre : tori est déjà déséquilibré
 	if randf() < block_chance:
 		ti["blocked"] = true
+		ti["perfect"] = perfect and defended and not ti["counter"] and uke.stamina > 25.0 and randf() < 0.55
 		tori.restart("attack_blocked", 0.15)
-		tori.anim.seek(tech.defend_window, true)
+		tori.anim.seek(minf(tech.defend_window, 0.4), true)
 		uke.restart("defend_block", 0.15)
 		uke.anim.seek(0.2, true)
 		tori.kuzushi = (tori.kuzushi + Vector2(0, 0.3)).limit_length(1.0)
 		tori.spend(6.0)
 		hud.announce("Bloqué !" if defended else "Pas de déséquilibre", 1.0)
+		judo_event.emit("blocked", uke.side)
 		camera.focus_override = null
 		return
-	var q := 0.2 + align * 0.62 + tori.stamina / Fighter.MAX_STAMINA * 0.12
+	var q := 0.2 + align * 0.62 * tech.power + tori.stamina / Fighter.MAX_STAMINA * 0.12
 	q += 0.12 if ti["special"] else 0.0
+	q += 0.15 if ti["counter"] else 0.0
 	q -= 0.14 if defended else 0.0
 	q += randf_range(-0.08, 0.08)
 	var res := ""
@@ -436,6 +549,16 @@ func _decide_throw(ti: Dictionary) -> void:
 	tori.has_grip = false
 	uke.has_grip = false
 	engaged = false
+
+
+## Kaeshi-waza : après une défense parfaite, uke contre-attaque immédiatement.
+func _counter(f: Fighter, attacked_with: Technique) -> void:
+	var opp := f.opponent
+	opp.kuzushi = Vector2(0, -0.6) if attacked_with.kuzushi_dir.y > 0 else Vector2(0, -0.7)
+	var tech := Technique.by_id("o_soto_gari") if attacked_with.kuzushi_dir.y > 0 else Technique.by_id("ko_uchi_gari")
+	f.has_grip = true
+	engaged = true
+	_start_throw(f, tech, false, true)
 
 
 ## En entraînement, un ippon ne termine pas la séance : on remet le tableau à zéro.
@@ -464,6 +587,7 @@ func _start_osaekomi(tori: Fighter) -> void:
 	uke.play("pinned_uke", 0.2)
 	osae = {"tori": tori, "uke": uke, "time": 0.0, "escape": 0.0, "awarded_wa": false}
 	hud.announce("OSAEKOMI !", 1.2)
+	judo_event.emit("osaekomi", tori.side)
 	if uke == player:
 		hud.hint("Tapotez DÉFENSE pour vous dégager !")
 
@@ -499,6 +623,9 @@ func _end_osaekomi(escaped: bool) -> void:
 		msg = board.add_score(tori.side, res)
 		_training_continue()
 	var head := "TOKETA" if escaped else "SORE-MADE" if board.is_over() else "IPPON"
+	judo_event.emit("toketa" if escaped else "osaekomi_end", tori.side)
+	if res != "":
+		judo_event.emit(res, tori.side)
 	hud.announce((head + " · " + msg) if msg != "" else head, 1.8)
 	tori.face_lock = false
 	if board.is_over():
@@ -515,6 +642,7 @@ func _mate(reason: String) -> void:
 	camera.focus_override = null
 	if reason == "" and not hud.is_announcing():
 		hud.announce("MATE", 1.0)
+	judo_event.emit("golden" if reason == "golden" else "mate", -1)
 	for f in fighters:
 		f.has_grip = false
 		f.face_lock = false
@@ -552,13 +680,12 @@ func _end_match() -> void:
 		f.has_grip = false
 		var won := f.side == w
 		f.set_state(Fighter.S.CEREMONY)
-		if f.cur_anim in ["down", "pinned_uke", "osoto_uke"]:
+		if f.is_lying():
 			f.restart("getup", 0.25)
 			f.anim_done.connect(func(_a): f.restart("victory" if won else "defeat", 0.3), CONNECT_ONE_SHOT)
 		else:
 			f.restart("victory" if won else "defeat", 0.3)
-	if w == 0:
-		Game.profile_data["wins"] += 1
-	else:
-		Game.profile_data["losses"] += 1
+	if not Game.autoplay:
+		Game.record_result(w == 0, board.ippon[w] if w >= 0 else false)
+	judo_event.emit("end", w)
 	hud.show_result(w == 0, board.win_reason)

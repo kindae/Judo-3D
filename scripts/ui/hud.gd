@@ -21,9 +21,13 @@ var _pause: Control
 var _result: Control
 var _result_title: Label
 var _result_reason: Label
+var _result_reward: Label
+var _result_main: Button
+var _result_action: Callable
 var _touch: TouchControls
 var _pause_btn: Button
 var perf: PerfOverlay
+var _tech_preview: Label
 
 
 func _ready() -> void:
@@ -36,6 +40,14 @@ func _ready() -> void:
 	_build_scoreboard(root)
 	_build_center(root)
 	_build_osaekomi(root)
+	_tech_preview = UIStyle.label("", 20, Color.WHITE, 6)
+	_tech_preview.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_tech_preview.offset_top = -64
+	_tech_preview.offset_bottom = -30
+	_tech_preview.offset_left = -300
+	_tech_preview.offset_right = 300
+	_tech_preview.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	root.add_child(_tech_preview)
 	_touch = TouchControls.new()
 	_touch.controller = match_node.pc
 	_touch.match_node = match_node
@@ -137,9 +149,9 @@ func _build_center(root: Control) -> void:
 	root.add_child(_tech)
 	_hint = UIStyle.label("", 18, Color(1, 1, 1, 0.95), 6)
 	_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_hint.offset_top = 96
-	_hint.offset_left = -360
-	_hint.offset_right = 360
+	_hint.offset_top = 120
+	_hint.offset_left = -260
+	_hint.offset_right = 300
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(_hint)
@@ -235,9 +247,13 @@ func _build_result(root: Control) -> void:
 	_result_reason = UIStyle.label("", 20)
 	_result_reason.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(_result_reason)
-	var b1 := UIStyle.button("Rejouer", true)
-	b1.pressed.connect(func(): match_node.restart())
-	v.add_child(b1)
+	_result_reward = UIStyle.label("", 18, UIStyle.ACCENT)
+	_result_reward.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(_result_reward)
+	_result_main = UIStyle.button("Rejouer", true)
+	_result_main.custom_minimum_size = Vector2(380, 60)
+	_result_main.pressed.connect(func(): _result_action.call())
+	v.add_child(_result_main)
 	var b2 := UIStyle.button("Menu principal")
 	b2.pressed.connect(func(): Game.to_menu())
 	v.add_child(b2)
@@ -262,6 +278,7 @@ func hint(text: String, duration := 3.0) -> void:
 
 
 func technique(tname: String, by_player: bool) -> void:
+	print("[TECHNIQUE] %s (%s)" % [tname, "blanc" if by_player else "bleu"])
 	_tech.text = tname
 	_tech.add_theme_color_override("font_color", UIStyle.ACCENT if by_player else Color(0.55, 0.7, 1.0))
 	_tech_t = 1.6
@@ -275,6 +292,37 @@ func show_result(player_won: bool, reason: String) -> void:
 	await get_tree().create_timer(1.8).timeout
 	_result_title.text = "VICTOIRE" if player_won else "DÉFAITE"
 	_result_reason.text = reason
+	var r := Game.last_reward
+	var lines: PackedStringArray = []
+	if Game.mode == Game.Mode.TOURNAMENT and not Game.tournament.is_empty():
+		var rd: int = Game.tournament["round"]
+		if player_won and rd == 3:
+			lines.append("Tournoi gagné : médaille d'or !")
+		elif not player_won:
+			var med: String = r.get("medal", "")
+			lines.append("Éliminé en %s%s" % [Game.ROUND_NAMES[rd].to_lower(), (" · médaille de " + med) if med != "" else ""])
+		else:
+			lines.append("%s gagné !" % Game.ROUND_NAMES[rd])
+	if r.get("xp", 0) > 0:
+		lines.append("+%d XP" % r["xp"])
+	if r.get("rank_after", "") != r.get("rank_before", ""):
+		lines.append("Nouvelle ceinture : %s !" % Settings.BELT_NAMES[r["rank_after"]])
+	_result_reward.text = "\n".join(lines)
+	if Game.mode == Game.Mode.TOURNAMENT:
+		if Game.tournament_over():
+			_result_main.text = "Nouveau tournoi"
+			_result_action = func():
+				Game.tournament = {}
+				Game.start_match(Game.Mode.TOURNAMENT)
+		else:
+			var nr: int = Game.tournament["round"] + 1
+			_result_main.text = "%s contre %s" % [Game.ROUND_NAMES[nr], Game.tournament["opponents"][nr]]
+			_result_action = func():
+				Game.next_round()
+				Game.start_match(Game.Mode.TOURNAMENT)
+	else:
+		_result_main.text = "Rejouer"
+		_result_action = func(): match_node.restart()
 	_result.visible = true
 
 
@@ -302,6 +350,15 @@ func refresh() -> void:
 	else:
 		_timer.text = _fmt_time(b.time_left)
 	_gs.visible = b.golden_score
+	# technique que déclencherait « Projeter » et efficacité du déséquilibre
+	var pl := match_node.player
+	if match_node.phase == Match.Phase.FIGHT and pl.state == Fighter.S.GRIP and pl.has_grip and not Game.autoplay:
+		var tech := match_node.choose_technique(pl)
+		var al := tech.alignment(match_node.cpu.kuzushi)
+		_tech_preview.text = "PROJETER → %s · déséquilibre %d %%" % [tech.name, int(al * 100)]
+		_tech_preview.add_theme_color_override("font_color", Color(0.75, 0.75, 0.75) if al < tech.min_kuzushi else (UIStyle.ACCENT if al < 0.55 else Color(0.4, 1.0, 0.5)))
+	else:
+		_tech_preview.text = ""
 	var os := match_node.phase == Match.Phase.OSAEKOMI
 	_osae_box.visible = os
 	if os:
