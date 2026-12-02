@@ -35,9 +35,12 @@ const DURATION = parseFloat(args.duration || '60');
 const SHORT = parseFloat(args.short || '20');
 const VIEWPORTS = {
   // téléphone Android courant en paysage (CSS 915 x 412, densité 2,625)
-  phone: { viewport: { width: 915, height: 412 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true },
+  phone: { viewport: { width: 915, height: 412 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true,
+    userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36' },
   // écran d'ordinateur 1080p
   desktop: { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 },
+  // ordinateur portable à écran haute densité (type « Retina »)
+  hidpi: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 },
 };
 const VP = args.viewport || 'phone';
 const OUT = path.resolve(path.dirname(new URL(import.meta.url).pathname), 'results');
