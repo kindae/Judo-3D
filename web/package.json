@@ -1,0 +1,20 @@
+{
+  "name": "judo-3d-web",
+  "private": true,
+  "version": "0.3.0",
+  "type": "module",
+  "description": "Judo 3D - version HTML5 (Three.js)",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173",
+    "test": "node --test tests/",
+    "bench": "node bench/bench.mjs"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "vite": "8.4.1"
+  }
+}

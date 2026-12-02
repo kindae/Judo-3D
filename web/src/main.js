@@ -1,0 +1,163 @@
+// Point d'entrée : chargement, boucle de jeu, navigation menu <-> combat.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { buildLibrary } from './anim/library.js';
+import { shared } from './game/fighter.js';
+import { Match } from './game/match.js';
+import { MenuScene } from './ui/menu.js';
+import { Hud } from './ui/hud.js';
+import { Input } from './ui/input.js';
+import { Quality } from './engine/quality.js';
+import { prof } from './engine/profiler.js';
+import { sfx } from './audio/sfx.js';
+import { settings, setSetting, onSettings, game, MODE, newTournament } from './game/store.js';
+import './style.css';
+
+const params = new URLSearchParams(location.search);
+
+class App {
+  constructor() {
+    this.canvas = document.getElementById('game');
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x171410);
+    this.camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 60);
+    this.quality = new Quality(settings);
+    this.input = new Input(this);
+    this.ui = { createHud: (m) => new Hud(this, m) };
+    this.screen = null;
+    this.paused = false;
+    this.timeScale = 1;
+    this.last = 0;
+    this.lastDt = 0;
+    this.syncGpu = params.has('syncgpu');
+    this.forcedPR = params.has('pr') ? parseFloat(params.get('pr')) : 0;
+    window.addEventListener('resize', () => this.resize());
+    onSettings((k) => {
+      if (k === 'quality') this.resize();
+      if (k === 'showPerf') this.perfEl.style.display = settings.showPerf ? '' : 'none';
+    });
+    this.perfEl = document.getElementById('perf');
+    this.perfEl.style.display = settings.showPerf ? '' : 'none';
+    this.perfAcc = { t: 0, n: 0, max: 0 };
+    this.resize();
+  }
+
+  resize() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.renderer.setPixelRatio(this.forcedPR || this.quality.pixelRatio());
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  async load() {
+    const bar = document.querySelector('#loading .bar i');
+    const step = (p) => (bar.style.width = p + '%');
+    step(5);
+    const [gltf, hands] = await Promise.all([
+      new GLTFLoader().loadAsync('./assets/characters/judoka.glb'),
+      fetch('./assets/data/hand_poses.json').then((r) => r.json()),
+    ]);
+    step(50);
+    shared.gltf = gltf;
+    let bones = null;
+    gltf.scene.traverse((o) => {
+      if (o.isSkinnedMesh && !bones) bones = o.skeleton.bones;
+    });
+    shared.clips = buildLibrary(bones, hands.Sword_Idle).clips;
+    step(80);
+    const nt = new THREE.TextureLoader().load('./assets/textures/gi_fabric_normal.jpg');
+    nt.wrapS = nt.wrapT = THREE.RepeatWrapping;
+    nt.repeat.set(7, 7);
+    shared.giNormal = nt;
+    await sfx.load();
+    step(100);
+    document.getElementById('loading').classList.add('hide');
+  }
+
+  start() {
+    if (params.has('autoplay')) {
+      game.autoplay = true;
+      if (params.has('quality')) settings.quality = parseInt(params.get('quality'), 10);
+      this.resize();
+      this.startMatch(MODE.QUICK);
+    } else this.toMenu();
+    requestAnimationFrame((t) => this.frame(t));
+  }
+
+  setScreen(s) {
+    if (this.screen) this.screen.dispose();
+    this.screen = null;
+    this.paused = false;
+    this.timeScale = 1;
+    this.screen = s();
+  }
+
+  toMenu() {
+    sfx.crowd(false);
+    this.setScreen(() => new MenuScene(this));
+  }
+
+  startMatch(mode) {
+    game.mode = mode;
+    if (mode === MODE.TOURNAMENT && !game.tournament) newTournament();
+    this.setScreen(() => new Match(this));
+  }
+
+  onBack() {
+    if (this.screen instanceof Match) this.screen.togglePause();
+    else if (this.screen && this.screen.onBack) this.screen.onBack();
+  }
+
+  togglePerf() {
+    setSetting('showPerf', !settings.showPerf);
+  }
+
+  frame(now) {
+    requestAnimationFrame((t) => this.frame(t));
+    // limite de cadence (comme Godot : 60 ou 30 images/s)
+    const minDelta = 1000 / this.quality.maxFps();
+    if (this.last && now - this.last < minDelta - 1) return;
+    const dtMs = this.last ? now - this.last : 16.7;
+    this.last = now;
+    const dt = Math.min(dtMs / 1000, 0.1);
+    this.lastDt = dt;
+    if (this.screen && !this.paused) this.screen.update(dt * this.timeScale);
+    prof.begin('render');
+    this.renderer.render(this.scene, this.camera);
+    prof.end('render');
+    if (this.syncGpu) {
+      prof.begin('gpu');
+      this.renderer.getContext().finish();
+      prof.end('gpu');
+    }
+    prof.frame(now, dtMs);
+    this.perf(dtMs);
+  }
+
+  perf(dtMs) {
+    if (!settings.showPerf) return;
+    const a = this.perfAcc;
+    a.t += dtMs;
+    a.n++;
+    a.max = Math.max(a.max, dtMs);
+    if (a.t < 500) return;
+    const info = this.renderer.info.render;
+    const c = this.canvas;
+    this.perfEl.textContent = `${Math.round((1000 * a.n) / a.t)} img/s · pire ${a.max.toFixed(1)} ms · ${info.calls} appels · ${(info.triangles / 1000).toFixed(0)}k tri · ${c.width}×${c.height}`;
+    a.t = 0;
+    a.n = 0;
+    a.max = 0;
+  }
+}
+
+const app = new App();
+window.__judoApp = app;
+app.load().then(() => app.start());

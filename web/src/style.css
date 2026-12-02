@@ -1,0 +1,87 @@
+/* Styles de l'interface (repris du jeu Godot : panneaux sombres, accent doré). */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0f1117; color: #f2f2f2;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; user-select: none; -webkit-user-select: none;
+  touch-action: none; -webkit-tap-highlight-color: transparent; }
+#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#ui { position: fixed; inset: 0; pointer-events: none; }
+#ui > * { pointer-events: auto; }
+#perf { position: fixed; left: 8px; bottom: 6px; font: 12px/1.3 monospace; color: #9f9; text-shadow: 0 0 3px #000; pointer-events: none; z-index: 20; }
+
+#loading { position: fixed; inset: 0; background: #0f1117; display: grid; place-items: center; z-index: 30; transition: opacity .4s; }
+#loading.hide { opacity: 0; pointer-events: none; }
+.load-box { width: min(420px, 80vw); text-align: center; }
+.load-box h1 { color: #f5c740; letter-spacing: 2px; }
+.bar { height: 8px; border-radius: 4px; background: rgba(0,0,0,.5); overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: #f5c740; border-radius: 4px; }
+
+.btn { display: block; width: 100%; min-height: 52px; margin: 8px 0; border: 1px solid rgba(255,255,255,.08); border-radius: 12px;
+  background: rgba(36,41,51,.92); color: #f2f2f2; font-size: 20px; font-weight: 600; cursor: pointer; }
+.btn:hover { background: rgba(56,64,79,.95); }
+.btn.primary { background: #f5c740; color: #141419; }
+.muted { color: #b3b8c2; font-size: 13px; }
+
+.menu .side { position: absolute; left: 0; top: 0; bottom: 0; width: 470px; max-width: 100%; padding: 26px 44px; overflow-y: auto; background: rgba(0,0,0,.4); }
+.menu .side.wide { width: 640px; }
+.menu h1 { color: #f5c740; font-size: 52px; margin: 0 0 10px; text-shadow: 0 2px 6px #000; }
+.card { background: rgba(20,23,31,.85); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; }
+.card small { color: #b3b8c2; display: block; margin-top: 6px; }
+.belt-line { display: flex; gap: 10px; align-items: center; }
+.belt { width: 46px; height: 16px; border-radius: 2px; display: inline-block; }
+.btn.tech { text-align: left; padding: 0 14px; font-size: 17px; min-height: 44px; }
+
+.hud { position: absolute; inset: 0; pointer-events: none; }
+.hud button, .hud .overlay { pointer-events: auto; }
+.board { position: absolute; left: 16px; top: 14px; background: rgba(15,17,23,.82); border-radius: 14px; padding: 10px 14px; }
+.board .row { display: flex; align-items: center; gap: 10px; margin: 2px 0; }
+.board .chip { width: 10px; height: 34px; }
+.board .row.w .chip { background: #f5f5f0; }
+.board .row.b .chip { background: #1f52d9; }
+.board .who { width: 170px; font-size: 16px; }
+.board .who .bar { height: 8px; margin-top: 3px; }
+.board .who .bar i { background: #59d973; }
+.board .sc { font-size: 26px; width: 150px; text-align: center; white-space: pre; }
+.board .shido { width: 52px; display: flex; gap: 3px; }
+.board .shido i { width: 12px; height: 20px; background: #f2cc1a; }
+.board .clock { text-align: center; color: #f5c740; font-size: 30px; }
+.board .gs { font-size: 16px; margin-left: 8px; }
+.board .legend { text-align: center; color: #b3b8c2; font-size: 12px; }
+.kuz { position: absolute; left: 16px; top: 196px; }
+.kuz-l { position: absolute; left: 20px; top: 318px; font-size: 12px; color: rgba(255,255,255,.75); }
+.pause-btn { position: absolute; right: 16px; top: 14px; width: 60px; height: 52px; border-radius: 12px; border: 0;
+  background: rgba(36,41,51,.92); color: #fff; font-size: 22px; font-weight: 700; }
+.announce { position: absolute; top: 150px; left: 0; right: 0; text-align: center; font-size: 60px; font-weight: 800;
+  text-shadow: 0 0 10px #000, 0 2px 4px #000; }
+.tech { position: absolute; top: 232px; left: 0; right: 0; text-align: center; font-size: 32px; font-weight: 700; text-shadow: 0 0 8px #000; }
+.hint { position: absolute; top: 120px; left: 50%; transform: translateX(-50%); width: min(560px, 80vw); text-align: center;
+  font-size: 17px; text-shadow: 0 0 6px #000; }
+.preview { position: absolute; bottom: 30px; left: 0; right: 0; text-align: center; font-size: 19px; font-weight: 700; text-shadow: 0 0 6px #000; }
+.osae { position: absolute; bottom: 90px; left: 50%; transform: translateX(-50%); width: 440px; background: rgba(15,17,23,.82);
+  border-radius: 12px; padding: 8px 12px; text-align: center; font-size: 16px; }
+.osae .bar { margin-top: 6px; height: 12px; }
+.overlay { position: absolute; inset: 0; background: rgba(0,0,0,.55); display: none; place-items: center; }
+.overlay.show { display: grid; }
+.overlay.result { background: rgba(0,0,0,.35); }
+.overlay .panel { width: min(420px, 90vw); background: rgba(20,23,31,.96); border-radius: 18px; padding: 20px 24px; text-align: center; }
+.overlay h2 { color: #f5c740; font-size: 40px; margin: 6px 0; }
+.overlay .keys { color: #b3b8c2; font-size: 13px; }
+.overlay .reward { color: #f5c740; font-size: 18px; }
+.tuto { position: absolute; left: 16px; top: 50%; width: 380px; background: rgba(13,31,51,.9); border: 1px solid rgba(245,199,64,.6);
+  border-radius: 14px; padding: 12px 14px; pointer-events: none; }
+.tuto b { color: #f5c740; font-size: 19px; }
+.tuto p { margin: 6px 0 0; font-size: 15px; }
+
+.touch .joy-zone { position: absolute; left: 0; bottom: 0; width: 45%; height: 70%; pointer-events: auto; touch-action: none; }
+.touch .joy { position: absolute; left: 170px; bottom: 90px; top: auto; width: 180px; height: 180px; margin: -90px 0 0 -90px;
+  border-radius: 50%; background: rgba(255,255,255,.08); border: 3px solid rgba(255,255,255,.35); }
+.touch .joy.active { bottom: auto; }
+.touch .knob { position: absolute; left: 50%; top: 50%; width: 76px; height: 76px; border-radius: 50%; background: rgba(255,255,255,.35);
+  transform: translate(-50%,-50%); }
+.tb { position: absolute; border-radius: 50%; border: 2px solid rgba(255,255,255,.75); color: #fff; font-weight: 700; font-size: 15px;
+  pointer-events: auto; touch-action: none; text-shadow: 0 0 3px #000; }
+.tb.down { filter: brightness(1.3); }
+.tb-throw { right: 54px; bottom: 64px; width: 132px; height: 132px; background: rgba(235,77,56,.55); }
+.tb-grip { right: 216px; bottom: 41px; width: 108px; height: 108px; background: rgba(245,199,64,.55); }
+.tb-defend { right: 165px; bottom: 185px; width: 100px; height: 100px; background: rgba(64,153,242,.55); }
+.tb-special { right: 44px; bottom: 239px; width: 92px; height: 92px; background: rgba(158,89,230,.55); }
+.tb-pin { right: 274px; bottom: 179px; width: 112px; height: 112px; background: rgba(51,204,115,.55); }
