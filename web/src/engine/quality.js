@@ -38,8 +38,4 @@ export class Quality {
   pixelRatio(cssW = window.innerWidth, cssH = window.innerHeight) {
     return renderPixelRatio(cssW, cssH, window.devicePixelRatio || 1, this.profile().pixelBudget, this.dynScale);
   }
-
-  maxFps() {
-    return this.settings.batterySaver ? 30 : 60;
-  }
 }

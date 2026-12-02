@@ -8,6 +8,7 @@ import { MenuScene } from './ui/menu.js';
 import { Hud } from './ui/hud.js';
 import { Input } from './ui/input.js';
 import { Quality } from './engine/quality.js';
+import { FramePacer } from './engine/pacer.js';
 import { prof } from './engine/profiler.js';
 import { sfx } from './audio/sfx.js';
 import { settings, setSetting, onSettings, game, MODE, newTournament } from './game/store.js';
@@ -33,13 +34,16 @@ class App {
     this.screen = null;
     this.paused = false;
     this.timeScale = 1;
-    this.last = 0;
     this.lastDt = 0;
+    this.lastRendered = 0;
+    // cadence alignée sur l'écran : toute la fréquence sur ordinateur, ~60 sur téléphone
+    this.pacer = new FramePacer({ capFps: this.capFps() });
     this.syncGpu = params.has('syncgpu');
     this.forcedPR = params.has('pr') ? parseFloat(params.get('pr')) : 0;
     window.addEventListener('resize', () => this.resize());
     onSettings((k) => {
       if (k === 'quality') this.resize();
+      if (k === 'batterySaver') this.pacer.setCap(this.capFps());
       if (k === 'showPerf') this.perfEl.style.display = settings.showPerf ? '' : 'none';
     });
     this.perfEl = document.getElementById('perf');
@@ -116,18 +120,25 @@ class App {
     else if (this.screen && this.screen.onBack) this.screen.onBack();
   }
 
+  capFps() {
+    if (settings.batterySaver) return 30;
+    const mobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || navigator.maxTouchPoints > 1;
+    return mobile ? 60 : Infinity;
+  }
+
   togglePerf() {
     setSetting('showPerf', !settings.showPerf);
   }
 
   frame(now) {
     requestAnimationFrame((t) => this.frame(t));
-    // limite de cadence (comme Godot : 60 ou 30 images/s)
-    const minDelta = 1000 / this.quality.maxFps();
-    if (this.last && now - this.last < minDelta - 1) return;
-    const dtMs = this.last ? now - this.last : 16.7;
-    this.last = now;
-    const dt = Math.min(dtMs / 1000, 0.1);
+    // un rafraîchissement sur N : cadence régulière (voir engine/pacer.js)
+    const stepMs = this.pacer.tick(now);
+    if (!stepMs) return;
+    const t0 = performance.now();
+    const dtMs = this.lastRendered ? now - this.lastRendered : stepMs;
+    this.lastRendered = now;
+    const dt = Math.min(stepMs / 1000, 0.1);
     this.lastDt = dt;
     if (this.screen && !this.paused) this.screen.update(dt * this.timeScale);
     prof.begin('render');
@@ -139,6 +150,7 @@ class App {
       prof.end('gpu');
     }
     prof.frame(now, dtMs);
+    this.pacer.report(now, performance.now() - t0, dtMs);
     this.perf(dtMs);
   }
 
@@ -151,7 +163,7 @@ class App {
     if (a.t < 500) return;
     const info = this.renderer.info.render;
     const c = this.canvas;
-    this.perfEl.textContent = `${Math.round((1000 * a.n) / a.t)} img/s · pire ${a.max.toFixed(1)} ms · ${info.calls} appels · ${(info.triangles / 1000).toFixed(0)}k tri · ${c.width}×${c.height}`;
+    this.perfEl.textContent = `${Math.round((1000 * a.n) / a.t)} img/s (cible ${Math.round(this.pacer.targetFps())}, écran ${this.pacer.refresh} Hz) · pire ${a.max.toFixed(1)} ms · ${info.calls} appels · ${(info.triangles / 1000).toFixed(0)}k tri · ${c.width}×${c.height}`;
     a.t = 0;
     a.n = 0;
     a.max = 0;
