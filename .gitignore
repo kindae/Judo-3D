@@ -1,6 +1,17 @@
-.godot/
-/android/
-/build/
+# Godot
+godot/.godot/
+godot/android/
+godot/build/
+# Web
+web/node_modules/
+web/dist/
+web/bench/results/
+web/test-results/
+# Android (enveloppe WebView)
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/www/
+android/local.properties
 *.keystore
 *.jks
-export_credentials.cfg

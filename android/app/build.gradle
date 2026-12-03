@@ -1,0 +1,51 @@
+// Judo 3D : enveloppe Android (WebView) de la version HTML5.
+// Le jeu (web/dist) est copié DANS l'APK à chaque construction : il fonctionne hors ligne,
+// sans aucune permission. Construire d'abord le jeu : cd web && npm run build
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.judo3d.web'
+    compileSdk 36
+
+    defaultConfig {
+        // même identifiant que le prototype Godot : l'APK HTML5 le remplace
+        applicationId 'com.judo3d.prototype'
+        minSdk 26   // Android 8.0 : icône adaptative, WebGL 2 courant
+        targetSdk 36
+        versionCode 3
+        versionName '0.3.0'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // les fichiers du jeu sont déjà compressés (jpg, glb) ou petits : pas de recompression
+    androidResources {
+        noCompress += ['glb', 'jpg', 'wav']
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+}
+
+// Copie du jeu compilé (web/dist) dans les ressources de l'APK
+def copierJeu = tasks.register('copierJeu', Copy) {
+    def dist = rootProject.file('../web/dist')
+    doFirst {
+        if (!dist.exists()) throw new GradleException("web/dist introuvable : lancer d'abord « npm run build » dans web/")
+    }
+    from dist
+    into file('src/main/assets/www')
+}
+tasks.named('preBuild') { dependsOn copierJeu }
