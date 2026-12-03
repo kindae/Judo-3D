@@ -47,6 +47,7 @@ export const settings = load('judo3d.settings', {
   tokui: 'uchi_mata',
   sound: true,
   volume: 0.8,
+  autoQuality: true,
 });
 const listeners = [];
 export function onSettings(cb) {

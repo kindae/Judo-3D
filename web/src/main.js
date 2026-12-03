@@ -11,6 +11,7 @@ import { texturesPending } from './world/dojo.js';
 import { Input } from './ui/input.js';
 import { Quality } from './engine/quality.js';
 import { FramePacer } from './engine/pacer.js';
+import { AutoQuality } from './engine/autoquality.js';
 import { prof } from './engine/profiler.js';
 import { sfx } from './audio/sfx.js';
 import { settings, setSetting, onSettings, game, MODE, newTournament } from './game/store.js';
@@ -43,12 +44,22 @@ class App {
     this.lastRendered = 0;
     // cadence alignée sur l'écran : toute la fréquence sur ordinateur, ~60 sur téléphone
     this.pacer = new FramePacer({ capFps: this.capFps() });
+    // qualité automatique : résolution ajustée pour tenir la cadence du niveau choisi
+    this.autoQ = params.get('autoq') !== '0' && settings.autoQuality !== false;
+    this.aq = new AutoQuality();
+    this.pacer.canSlowDown = () => !this.autoQ || this.aq.atMinimum();
     this.syncGpu = params.has('syncgpu');
     this.forcedPR = params.has('pr') ? parseFloat(params.get('pr')) : 0;
     window.addEventListener('resize', () => this.resize());
     onSettings((k) => {
       if (k === 'quality') this.changeQuality();
       if (k === 'batterySaver') this.pacer.setCap(this.capFps());
+      if (k === 'autoQuality') {
+        this.autoQ = settings.autoQuality;
+        this.aq = new AutoQuality();
+        this.quality.dynScale = 1;
+        this.resize();
+      }
       if (k === 'showPerf') this.perfEl.style.display = settings.showPerf ? '' : 'none';
     });
     this.perfEl = document.getElementById('perf');
@@ -131,6 +142,8 @@ class App {
 
   /** Changement de qualité : les nouveaux shaders sont compilés derrière un écran opaque. */
   async changeQuality() {
+    this.aq = new AutoQuality();
+    this.quality.dynScale = 1;
     const busy = document.getElementById('busy');
     busy.classList.add('show');
     this.opaque = true;
@@ -208,6 +221,14 @@ class App {
     }
     prof.frame(now, dtMs);
     this.pacer.report(now, performance.now() - t0, dtMs);
+    if (this.autoQ && !this.opaque) {
+      const sc = this.aq.update(now, dtMs, this.pacer.baseIntervalMs());
+      if (sc !== null) {
+        this.quality.dynScale = sc;
+        this.resize();
+        prof.note('autoquality', sc);
+      }
+    }
     this.perf(dtMs);
   }
 
@@ -220,7 +241,7 @@ class App {
     if (a.t < 500) return;
     const info = this.renderer.info.render;
     const c = this.canvas;
-    this.perfEl.textContent = `${Math.round((1000 * a.n) / a.t)} img/s (cible ${Math.round(this.pacer.targetFps())}, écran ${this.pacer.refresh} Hz) · pire ${a.max.toFixed(1)} ms · ${info.calls} appels · ${(info.triangles / 1000).toFixed(0)}k tri · ${c.width}×${c.height}`;
+    this.perfEl.textContent = `${Math.round((1000 * a.n) / a.t)} img/s (cible ${Math.round(this.pacer.targetFps())}, écran ${this.pacer.refresh} Hz) · résolution ${Math.round(this.quality.dynScale * 100)} % · pire ${a.max.toFixed(1)} ms · ${info.calls} appels · ${(info.triangles / 1000).toFixed(0)}k tri · ${c.width}×${c.height}`;
     a.t = 0;
     a.n = 0;
     a.max = 0;

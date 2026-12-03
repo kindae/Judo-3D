@@ -87,6 +87,7 @@ export class MenuScene {
   showSettings() {
     const items = [
       ['quality', 'Graphismes', () => QUALITY_NAMES[settings.quality], () => setSetting('quality', (settings.quality + 1) % 3)],
+      ['autoq', 'Qualité automatique', () => (settings.autoQuality ? 'oui' : 'non'), () => setSetting('autoQuality', !settings.autoQuality)],
       ['battery', "Économie d'énergie", () => (settings.batterySaver ? '30 FPS' : 'non (60 FPS)'), () => setSetting('batterySaver', !settings.batterySaver)],
       ['sound', 'Son', () => (settings.sound ? 'oui' : 'non'), () => setSetting('sound', !settings.sound)],
       ['slow', 'Ralentis (ippon)', () => (settings.slowMotion ? 'oui' : 'non'), () => setSetting('slowMotion', !settings.slowMotion)],

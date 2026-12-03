@@ -53,6 +53,13 @@ export class FramePacer {
     this.lastRender = 0;
     this.slowSince = 0;
     this.fastSince = 0;
+    // la cadence ne baisse que si la qualité automatique ne peut plus rien (résolution au minimum)
+    this.canSlowDown = () => true;
+  }
+
+  /** Intervalle visé par le niveau de qualité, hors adaptation (ms). */
+  baseIntervalMs() {
+    return this.period * baseDivisor(this.refresh, this.capFps);
   }
 
   setCap(capFps) {
@@ -118,7 +125,7 @@ export class FramePacer {
     if (late) {
       if (!this.slowSince) this.slowSince = now;
       this.fastSince = 0;
-      if (now - this.slowSince > 1500) {
+      if (now - this.slowSince > 1500 && this.canSlowDown()) {
         // cadence régulière inférieure, au plus juste de ce que l'appareil tient
         const need = Math.ceil(Math.max(frameMs, workMs) / this.period);
         this.extra = Math.max(this.extra + 1, need - baseDivisor(this.refresh, this.capFps));

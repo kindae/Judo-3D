@@ -206,6 +206,7 @@ function analyse(run) {
     canvas: run.canvas,
     rendu: run.info,
     chargement_ms: run.loadMs,
+    echelle_auto: run.events.filter((e) => e.kind === 'autoquality').map((e) => e.detail),
     erreurs: run.errors.length,
   };
 }
