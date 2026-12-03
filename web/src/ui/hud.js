@@ -13,9 +13,10 @@ const fmt = (t) => {
 };
 
 export class Hud {
-  constructor(app, match) {
+  /** Construit une seule fois ; bind()/unbind() à chaque combat (aucune recréation). */
+  constructor(app) {
     this.app = app;
-    this.m = match;
+    this.m = null;
     this.announceT = 0;
     this.hintT = 0;
     this.techT = 0;
@@ -40,12 +41,12 @@ export class Hud {
         <p class="keys">Clavier : ZQSD/WASD/flèches · J saisir · K projeter · L défense · I spécial · U immobiliser · Échap pause · F3 mesures</p></div></div>
       <div class="overlay result"><div class="panel"><h2></h2><p class="reason"></p><p class="reward"></p>
         <button class="btn primary" data-a="next">Rejouer</button><button class="btn" data-a="menu">Menu principal</button></div></div>`;
+    el.style.display = 'none';
     document.getElementById('ui').appendChild(el);
     const q = (s) => el.querySelector(s);
-    this.rows = [q('.row.w'), q('.row.b')].map((r, i) => {
-      r.querySelector('.nm').textContent = match.fighters[i].name;
-      return { sc: r.querySelector('.sc'), bar: r.querySelector('.bar i'), shido: r.querySelector('.shido') };
-    });
+    this.rows = [q('.row.w'), q('.row.b')].map((r) => ({
+      nm: r.querySelector('.nm'), sc: r.querySelector('.sc'), bar: r.querySelector('.bar i'), shido: r.querySelector('.shido'),
+    }));
     this.time = q('.time');
     this.gs = q('.gs');
     this.kuz = q('.kuz');
@@ -58,20 +59,36 @@ export class Hud {
     this.osaeBar = q('.osae .bar i');
     this.pause = q('.overlay.pause');
     this.result = q('.overlay.result');
-    q('.pause-btn').addEventListener('click', () => match.togglePause());
+    q('.pause-btn').addEventListener('click', () => this.m && this.m.togglePause());
     el.addEventListener('click', (e) => {
       const a = e.target.dataset && e.target.dataset.a;
-      if (!a) return;
-      if (a === 'resume') match.togglePause();
+      if (!a || !this.m) return;
+      if (a === 'resume') this.m.togglePause();
       if (a === 'restart') app.startMatch(game.mode);
       if (a === 'menu') app.toMenu();
       if (a === 'next') this.nextAction();
     });
-    this.touch = settings.touchControls ? new TouchControls(el, app.input, match) : null;
+    this.touch = new TouchControls(el, app.input, null);
   }
 
-  dispose() {
-    this.el.remove();
+  bind(match) {
+    this.m = match;
+    this.touch.match = match;
+    this.touch.el.style.display = settings.touchControls ? '' : 'none';
+    match.fighters.forEach((f, i) => (this.rows[i].nm.textContent = f.name));
+    this.announceT = this.hintT = this.techT = 0;
+    this.annEl.textContent = this.hintEl.textContent = this.techEl.textContent = this.prev.textContent = '';
+    this.pause.classList.remove('show');
+    this.result.classList.remove('show');
+    clearTimeout(this.resultTimer);
+    this.el.style.display = '';
+  }
+
+  unbind() {
+    this.m = null;
+    this.touch.match = null;
+    clearTimeout(this.resultTimer);
+    this.el.style.display = 'none';
   }
 
   announce(text, d = 1.5) {
@@ -101,7 +118,7 @@ export class Hud {
   }
 
   showResult(won, reason) {
-    setTimeout(() => {
+    this.resultTimer = setTimeout(() => {
       this.result.querySelector('h2').textContent = won ? 'VICTOIRE' : 'DÉFAITE';
       this.result.querySelector('.reason').textContent = reason;
       const r = game.lastReward;

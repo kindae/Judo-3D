@@ -36,6 +36,10 @@ export class Dojo {
     this.profile = profile;
     this.mats = {};
     this.batches = new Map();
+    // le décor est dans son propre groupe : la qualité l'affiche ou non, sans reconstruire
+    this.decorGroup = new THREE.Group();
+    this.group.add(this.decorGroup);
+    this.target = this.group;
     this.build();
   }
 
@@ -63,10 +67,13 @@ export class Dojo {
 
   /** Boîte statique : regroupée par matériau puis fusionnée (un appel de dessin par matériau). */
   box(sx, sy, sz, x, y, z, mat) {
-    if (!this.batches.has(mat)) this.batches.set(mat, []);
+    const key = this.target === this.decorGroup ? 'decor' : 'main';
+    if (!this.batches.has(key)) this.batches.set(key, new Map());
+    const b = this.batches.get(key);
+    if (!b.has(mat)) b.set(mat, []);
     const g = new THREE.BoxGeometry(sx, sy, sz);
     g.translate(x, y, z);
-    this.batches.get(mat).push(g);
+    b.get(mat).push(g);
   }
 
   plane(w, h, x, y, z, rx, ry, rz, mat) {
@@ -127,7 +134,9 @@ export class Dojo {
         this.box(17.6, 0.06, 0.38, 0, h + 0.03, z + s * 0.12, seat);
       }
     }
-    if (this.profile.decor) this.decorations();
+    this.target = this.decorGroup;
+    this.decorations();
+    this.target = this.group;
     this.flush();
   }
 
@@ -201,7 +210,7 @@ export class Dojo {
       const clock = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.06, 32), this.flat(0xf2f2f2, 0.4));
       clock.position.set(s * (hx - 0.06), 5.2, 7.2);
       clock.rotation.z = Math.PI / 2;
-      this.group.add(clock);
+      this.decorGroup.add(clock);
     }
     const tableMat = this.flat(0x2e2e33, 0.5);
     this.box(2.4, 0.06, 0.8, 0, 0.75, 8.1, tableMat);
@@ -216,17 +225,44 @@ export class Dojo {
     for (let i = 0; i < 6; i++) this.box(1, 0.04, 2, -10.6, 0.02 + i * 0.045, -8.5, this.flat(0x4d806b, 0.85));
     const bag = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1.2, 24), this.flat(0x73140f, 0.6));
     bag.position.set(10.6, 0.6, -8.4);
-    this.group.add(bag);
+    this.decorGroup.add(bag);
   }
 
   flush() {
-    for (const [mat, geos] of this.batches) {
-      const mesh = new THREE.Mesh(mergeGeometries(geos), mat);
-      mesh.receiveShadow = true;
-      this.group.add(mesh);
-      for (const g of geos) g.dispose();
+    for (const [key, b] of this.batches) {
+      for (const [mat, geos] of b) {
+        const mesh = new THREE.Mesh(mergeGeometries(geos), mat);
+        mesh.receiveShadow = true;
+        (key === 'decor' ? this.decorGroup : this.group).add(mesh);
+        for (const g of geos) g.dispose();
+      }
     }
     this.batches.clear();
+  }
+
+  /** Applique un profil de qualité sans rien reconstruire. */
+  applyQuality(p) {
+    this.decorGroup.visible = p.decor;
+    this.fill.visible = p.fillLight;
+    if (this.sun.castShadow !== p.shadows || this.sun.shadow.mapSize.x !== p.shadowSize) {
+      this.sun.castShadow = p.shadows;
+      this.sun.shadow.mapSize.set(p.shadowSize, p.shadowSize);
+      if (this.sun.shadow.map) {
+        this.sun.shadow.map.dispose();
+        this.sun.shadow.map = null;
+      }
+    }
+    for (const m of Object.values(this.mats)) {
+      if (m.userData.normal === undefined) m.userData.normal = m.normalMap || null;
+      if (m.userData.rough === undefined) m.userData.rough = m.roughnessMap || null;
+      const n = p.texDetail ? m.userData.normal : null;
+      const r = p.texDetail ? m.userData.rough : null;
+      if (m.normalMap !== n || m.roughnessMap !== r) {
+        m.normalMap = n;
+        m.roughnessMap = r;
+        m.needsUpdate = true;
+      }
+    }
   }
 
   dispose() {

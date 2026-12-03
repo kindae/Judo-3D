@@ -2,15 +2,14 @@
 // ne-waza / osaekomi, sorties, passivité, chronomètre, golden score, fin.
 // Portage de godot/scripts/core/match.gd.
 import * as THREE from 'three';
-import { Fighter, S, MAX_STAMINA } from './fighter.js';
-import { Referee } from './referee.js';
+import { S, MAX_STAMINA } from './fighter.js';
 import { AI } from './ai.js';
 import { Scoreboard } from './scoreboard.js';
 import { byId, alignment } from './technique.js';
 import { PHASE } from './phases.js';
 import { MatchCamera } from './camera.js';
 import { Tutorial } from './tutorial.js';
-import { Dojo, CONTEST_HALF, TATAMI_H, startPosition } from '../world/dojo.js';
+import { CONTEST_HALF, TATAMI_H, startPosition } from '../world/dojo.js';
 import { GRIP_DIST } from '../anim/judoAnims.js';
 import { ukeAnim } from '../anim/judoThrows.js';
 import { sfx } from '../audio/sfx.js';
@@ -42,19 +41,17 @@ export class Match {
     this.listeners = [];
     this.mateStep = 0;
 
-    const scene = app.scene;
-    prof.begin('spawn');
-    this.dojo = new Dojo(app.quality.profile());
-    scene.add(this.dojo.group);
-    prof.end('spawn');
-    this.player = new Fighter(0, 'Vous', playerBelt(), 0);
-    this.cpu = new Fighter(1, opponentName(), BELTS[opponentBelt()], 1);
+    // monde persistant : rien n'est créé, tout est recyclé
+    const w = app.world;
+    this.player = w.fighters[0];
+    this.cpu = w.fighters[1];
+    this.player.configure({ name: 'Vous', belt: playerBelt() });
+    this.cpu.configure({ name: opponentName(), belt: BELTS[opponentBelt()] });
     this.fighters = [this.player, this.cpu];
     this.player.opponent = this.cpu;
     this.cpu.opponent = this.player;
-    for (const f of this.fighters) f.addTo(scene);
-    this.referee = new Referee(this);
-    this.referee.addTo(scene);
+    this.referee = w.referee;
+    this.referee.attach(this);
     this.referee.root.position.set(0, TATAMI_H, -2.5);
     this.camera = new MatchCamera(app.camera, this);
     this.ai = new AI(this.cpu, this.player, this, opponentLevel());
@@ -63,7 +60,8 @@ export class Match {
     if (this.training) this.player.infiniteStamina = true;
     this.on((k) => sfx.onEvent(k));
     sfx.crowd(true);
-    this.hud = app.ui.createHud(this);
+    this.hud = app.hud;
+    this.hud.bind(this);
     if (game.mode === MODE.TUTORIAL) this.tutorial = new Tutorial(this);
     this.placeAtStart();
     this.camera.snap();
@@ -84,12 +82,9 @@ export class Match {
   }
 
   dispose() {
-    const scene = this.app.scene;
-    for (const f of this.fighters) f.removeFrom(scene);
-    this.referee.removeFrom(scene);
-    scene.remove(this.dojo.group);
-    this.dojo.dispose();
-    this.hud.dispose();
+    this.referee.detach();
+    for (const f of this.fighters) f.configure();
+    this.hud.unbind();
     if (this.tutorial) this.tutorial.dispose();
   }
 

@@ -6,6 +6,7 @@ import { shared } from './game/fighter.js';
 import { Match } from './game/match.js';
 import { MenuScene } from './ui/menu.js';
 import { Hud } from './ui/hud.js';
+import { World } from './world/world.js';
 import { Input } from './ui/input.js';
 import { Quality } from './engine/quality.js';
 import { FramePacer } from './engine/pacer.js';
@@ -30,7 +31,7 @@ class App {
     this.camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 60);
     this.quality = new Quality(settings);
     this.input = new Input(this);
-    this.ui = { createHud: (m) => new Hud(this, m) };
+    this.world = new World(this);
     this.screen = null;
     this.paused = false;
     this.timeScale = 1;
@@ -42,7 +43,10 @@ class App {
     this.forcedPR = params.has('pr') ? parseFloat(params.get('pr')) : 0;
     window.addEventListener('resize', () => this.resize());
     onSettings((k) => {
-      if (k === 'quality') this.resize();
+      if (k === 'quality') {
+        this.resize();
+        this.world.applyQuality();
+      }
       if (k === 'batterySaver') this.pacer.setCap(this.capFps());
       if (k === 'showPerf') this.perfEl.style.display = settings.showPerf ? '' : 'none';
     });
@@ -82,6 +86,10 @@ class App {
     nt.repeat.set(7, 7);
     shared.giNormal = nt;
     await sfx.load();
+    step(85);
+    // tout le monde 3D et l'interface sont préparés ici, une création par image
+    await this.world.build((p) => step(85 + p * 13));
+    this.hud = new Hud(this);
     step(100);
     document.getElementById('loading').classList.add('hide');
   }

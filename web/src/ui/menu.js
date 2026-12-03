@@ -1,8 +1,7 @@
 // Menu principal (portage du menu Godot) : dojo en arrière-plan, profil, modes, techniques,
 // réglages.
 import * as THREE from 'three';
-import { Dojo, TATAMI_H } from '../world/dojo.js';
-import { Fighter } from '../game/fighter.js';
+import { TATAMI_H } from '../world/dojo.js';
 import { TECHNIQUES } from '../game/technique.js';
 import {
   settings, setSetting, profile, rank, rankProgress, playerBelt, BELTS, BELT_NAMES, MODE, game,
@@ -14,17 +13,13 @@ export class MenuScene {
   constructor(app) {
     this.app = app;
     this.t = 0;
-    prof.begin('spawn');
-    this.dojo = new Dojo(app.quality.profile());
-    app.scene.add(this.dojo.group);
-    prof.end('spawn');
-    this.fighters = [0, 1].map((s) => {
-      const f = new Fighter(s, '', s === 0 ? playerBelt() : BELTS.black, s);
+    // monde persistant : les judokas du combat sont recyclés pour le menu
+    this.fighters = app.world.fighters.map((f, s) => {
+      f.configure({ belt: s === 0 ? playerBelt() : BELTS.black });
       f.root.position.set(s === 0 ? -0.9 : 0.9, TATAMI_H, 0);
       f.faceTowards(new THREE.Vector3(s === 0 ? 0.9 : -0.9, 0, 0), 0);
       f.restart('rei', 0);
       f.once(() => f.play('guard', 0.4));
-      f.addTo(app.scene);
       return f;
     });
     app.camera.fov = 50;
@@ -43,9 +38,7 @@ export class MenuScene {
   }
 
   dispose() {
-    for (const f of this.fighters) f.removeFrom(this.app.scene);
-    this.app.scene.remove(this.dojo.group);
-    this.dojo.dispose();
+    for (const f of this.fighters) f.configure();
     this.el.remove();
   }
 

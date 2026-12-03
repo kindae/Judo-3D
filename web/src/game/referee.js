@@ -9,9 +9,9 @@ const SPEED = 1.3;
 const DIST = 2.5;
 
 export class Referee extends Fighter {
-  constructor(match) {
+  constructor() {
     super(2, 'Arbitre', 0x000000, 1, 0x14171f);
-    this.match = match;
+    this.match = null;
     this.lock = 0;
     this.look = new THREE.Vector3();
     this.giMat.color.setHex(0x14171f);
@@ -20,7 +20,23 @@ export class Referee extends Fighter {
       if (o.name === 'Belt') o.visible = false;
     });
     this.play('ref_idle', 0);
+    this.root.visible = false;
+    this.blob.visible = false;
+  }
+
+  /** Recyclage : l'arbitre suit un nouveau combat. */
+  attach(match) {
+    this.configure();
+    this.match = match;
+    this.lock = 0;
     match.on((k, s) => this.onEvent(k, s));
+    this.play('ref_idle', 0);
+  }
+
+  detach() {
+    this.match = null;
+    this.root.visible = false;
+    this.blob.visible = false;
   }
 
   tick(dt) {

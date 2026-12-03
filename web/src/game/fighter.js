@@ -106,6 +106,28 @@ export class Fighter {
     this.beltMat.color.setHex(color);
   }
 
+  /** Recyclage : remet le judoka à neuf pour un nouvel écran (rien n'est recréé). */
+  configure({ name, belt } = {}) {
+    if (name !== undefined) this.name = name;
+    if (belt !== undefined) this.setBelt(belt);
+    this.opponent = null;
+    this.state = S.FREE;
+    this.stateTime = 0;
+    this.moveInput.set(0, 0);
+    this.stamina = MAX_STAMINA;
+    this.infiniteStamina = false;
+    this.kuzushi.set(0, 0);
+    this.hasGrip = false;
+    this.defending = false;
+    this.lastDefendPress = -100;
+    this.techCooldown = 0;
+    this.faceLock = false;
+    this.landed = false;
+    this.listeners.length = 0;
+    this.root.visible = true;
+    this.blob.visible = true;
+  }
+
   // ------------------------------------------------------------------ animation
   on(cb) {
     this.listeners.push(cb);

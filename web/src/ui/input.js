@@ -132,7 +132,7 @@ export class TouchControls {
   }
 
   update() {
-    this.pin.style.display = this.match.canPin(this.match.player) ? '' : 'none';
+    if (this.match) this.pin.style.display = this.match.canPin(this.match.player) ? '' : 'none';
   }
 
   dispose() {
