@@ -1,9 +1,9 @@
-# Judo 3D (Godot 4, ce dépôt) : fabrique un APK de test et un AAB.
+# Ancienne version Godot (dossier godot/) : fabrique un APK de test et un AAB.
 # GitHub > Actions > « Judo 3D Android » > Run workflow, puis télécharger les fichiers en bas de la page du run.
 # Sans secrets, l'APK et l'AAB sont signés avec une clé de debug générée à la volée (test uniquement).
 # Pour le Play Store, ajouter les secrets JUDO3D_KEYSTORE_BASE64, JUDO3D_KEYSTORE_USER, JUDO3D_KEYSTORE_PASSWORD.
 
-name: Judo 3D Android
+name: Judo 3D Godot (ancienne version)
 
 on:
   workflow_dispatch:
@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: .
+        working-directory: godot
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -62,5 +62,5 @@ jobs:
         with:
           name: judo3d-android
           path: |
-            build/judo3d.apk
-            build/judo3d.aab
+            godot/build/judo3d.apk
+            godot/build/judo3d.aab

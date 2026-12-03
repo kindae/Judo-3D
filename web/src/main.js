@@ -52,6 +52,8 @@ class App {
     this.syncGpu = params.has('syncgpu');
     this.forcedPR = params.has('pr') ? parseFloat(params.get('pr')) : 0;
     window.addEventListener('resize', () => this.resize());
+    // en arrière-plan, le navigateur arrête requestAnimationFrame : aucun calcul inutile
+    document.addEventListener('visibilitychange', () => (document.hidden ? this.onHidden() : this.onVisible()));
     onSettings((k) => {
       if (k === 'quality') this.changeQuality();
       if (k === 'batterySaver') this.pacer.setCap(this.capFps());
@@ -198,6 +200,18 @@ class App {
     if (settings.batterySaver) return 30;
     const mobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || navigator.maxTouchPoints > 1;
     return mobile ? 60 : Infinity;
+  }
+
+  /** Arrière-plan (onglet caché, application Android en pause) : pause et silence. */
+  onHidden() {
+    if (this.screen instanceof Match && !this.paused) this.screen.togglePause();
+    if (sfx.ctx && sfx.ctx.state === 'running') sfx.ctx.suspend();
+  }
+
+  onVisible() {
+    if (sfx.ctx && sfx.ctx.state === 'suspended') sfx.ctx.resume();
+    // l'intervalle passé en arrière-plan n'est pas une image à simuler
+    this.lastRendered = 0;
   }
 
   togglePerf() {

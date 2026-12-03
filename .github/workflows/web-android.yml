@@ -1,0 +1,39 @@
+# Judo 3D (version HTML5) : tests, compilation du jeu web et APK Android (WebView).
+# GitHub > Actions > « Judo 3D HTML5 » > Run workflow, puis télécharger les fichiers en bas de la page du run.
+# L'APK de test est signé avec la clé de debug d'Android (installable, pas pour le Play Store).
+
+name: Judo 3D HTML5
+
+on:
+  workflow_dispatch:
+
+jobs:
+  construire:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Tests et compilation du jeu
+        working-directory: web
+        run: |
+          npm ci
+          npm test
+          npm run build
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: APK Android
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+          ls -la app/build/outputs/apk/debug/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: judo3d-html5
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            web/dist
