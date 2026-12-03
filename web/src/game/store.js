@@ -59,7 +59,42 @@ export function setSetting(k, v) {
   for (const cb of listeners) cb(k, v);
 }
 
-export const profile = load('judo3d.profile', { xp: 0, wins: 0, losses: 0, ippons: 0, tournaments: 0, medals: 0 });
+export const profile = load('judo3d.profile', {
+  xp: 0, wins: 0, losses: 0, ippons: 0, tournaments: 0, medals: 0,
+  name: 'Judoka', coins: 0,
+  owned: ['tatami_classic', 'amb_day'], tatami: 'tatami_classic', ambiance: 'amb_day',
+});
+export const saveProfile = () => save('judo3d.profile', profile);
+
+/** Boutique : thèmes de tatami et ambiances lumineuses (achetés avec des « kin »). */
+export const SHOP = [
+  { id: 'tatami_classic', kind: 'tatami', name: 'Tatami classique', price: 0, contest: 0xfff2cc, safety: 0x6b9e85 },
+  { id: 'tatami_comp', kind: 'tatami', name: 'Tatami compétition', price: 150, contest: 0x3d6fd1, safety: 0xf2cf4a },
+  { id: 'tatami_night', kind: 'tatami', name: 'Tatami nuit', price: 250, contest: 0x4a4f5c, safety: 0x9e2b2b },
+  { id: 'tatami_sakura', kind: 'tatami', name: 'Tatami sakura', price: 300, contest: 0xf7d9df, safety: 0x7c9e6b },
+  { id: 'amb_day', kind: 'ambiance', name: 'Lumière du jour', price: 0, sun: 0xfff2db, sunI: 2.2, hemi: 0xc7bdb0, hemiI: 1.15, bg: 0x171410, exposure: 1.05 },
+  { id: 'amb_evening', kind: 'ambiance', name: 'Soirée de gala', price: 200, sun: 0xffc98a, sunI: 1.8, hemi: 0x8a6f5c, hemiI: 0.85, bg: 0x0d0a08, exposure: 1.15 },
+  { id: 'amb_dawn', kind: 'ambiance', name: 'Aube', price: 200, sun: 0xd8e4ff, sunI: 1.9, hemi: 0xa8b4c7, hemiI: 1.05, bg: 0x10141c, exposure: 1.1 },
+];
+export const shopItem = (id) => SHOP.find((x) => x.id === id);
+
+export function buy(id) {
+  const it = shopItem(id);
+  if (!it || profile.owned.includes(id) || profile.coins < it.price) return false;
+  profile.coins -= it.price;
+  profile.owned.push(id);
+  saveProfile();
+  return true;
+}
+
+export function equip(id) {
+  const it = shopItem(id);
+  if (!it || !profile.owned.includes(id)) return false;
+  profile[it.kind] = id;
+  saveProfile();
+  for (const cb of listeners) cb('theme', id);
+  return true;
+}
 
 export const game = {
   mode: MODE.QUICK,
@@ -139,8 +174,11 @@ export function recordResult(won, ipponWin) {
     }
   }
   profile.xp += xp;
+  // monnaie de la boutique : la moitié de l'expérience gagnée
+  const coins = Math.round(xp / 2);
+  profile.coins += coins;
   save('judo3d.profile', profile);
-  game.lastReward = { xp, before, after: rank(), medal };
+  game.lastReward = { xp, coins, before, after: rank(), medal };
 }
 
 export function tournamentOver() {

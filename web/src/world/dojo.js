@@ -170,6 +170,9 @@ export class Dojo {
     const count = (total / 2) * total;
     const mesh = new THREE.InstancedMesh(geo, mat, count);
     mesh.receiveShadow = true;
+    this.tatamiMesh = mesh;
+    this.tatamiInside = [];
+    this.tatamiVar = [];
     const contest = new THREE.Color(1.0, 0.95, 0.8);
     const safety = new THREE.Color(0.42, 0.62, 0.52);
     const m = new THREE.Matrix4();
@@ -183,6 +186,8 @@ export class Dojo {
         m.makeTranslation(x, 0.02 + (TATAMI_H - 0.02) / 2, z);
         mesh.setMatrixAt(i, m);
         const v = 0.96 + (Math.abs(Math.sin(col * 12.9898 + row * 78.233) * 43758.5453) % 1) * 0.06;
+        this.tatamiInside.push(inside);
+        this.tatamiVar.push(v);
         c.copy(inside ? contest : safety).multiplyScalar(v);
         mesh.setColorAt(i, c);
         i++;
@@ -242,6 +247,27 @@ export class Dojo {
       }
     }
     this.batches.clear();
+  }
+
+  /** Thème de tatami (boutique) : simple changement des couleurs d'instances. */
+  setTatami(theme) {
+    const m = this.tatamiMesh;
+    const c = new THREE.Color();
+    for (let i = 0; i < m.count; i++) {
+      c.setHex(this.tatamiInside[i] ? theme.contest : theme.safety).multiplyScalar(this.tatamiVar[i]);
+      m.setColorAt(i, c);
+    }
+    m.instanceColor.needsUpdate = true;
+  }
+
+  /** Ambiance lumineuse (boutique) : couleurs et intensités seulement, aucun shader recompilé. */
+  setAmbiance(a, renderer, scene) {
+    this.sun.color.setHex(a.sun);
+    this.sun.intensity = a.sunI;
+    this.hemi.color.setHex(a.hemi);
+    this.hemi.intensity = a.hemiI;
+    scene.background.setHex(a.bg);
+    renderer.toneMappingExposure = a.exposure;
   }
 
   /** Applique un profil de qualité sans rien reconstruire. */

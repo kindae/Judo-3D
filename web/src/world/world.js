@@ -4,7 +4,7 @@
 import { Dojo } from './dojo.js';
 import { Fighter } from '../game/fighter.js';
 import { Referee } from '../game/referee.js';
-import { BELTS } from '../game/store.js';
+import { BELTS, profile, shopItem } from '../game/store.js';
 import { prof } from '../engine/profiler.js';
 
 /** Attend l'image suivante : au plus une création lourde par image pendant le chargement. */
@@ -40,9 +40,15 @@ export class World {
     for (const f of this.fighters) f.addTo(this.app.scene);
     this.referee.addTo(this.app.scene);
     this.applyQuality();
+    this.applyTheme();
   }
 
   applyQuality() {
     this.dojo.applyQuality(this.app.quality.profile());
+  }
+
+  applyTheme() {
+    this.dojo.setTatami(shopItem(profile.tatami) || shopItem('tatami_classic'));
+    this.dojo.setAmbiance(shopItem(profile.ambiance) || shopItem('amb_day'), this.app.renderer, this.app.scene);
   }
 }

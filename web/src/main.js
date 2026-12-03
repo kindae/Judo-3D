@@ -54,6 +54,7 @@ class App {
     onSettings((k) => {
       if (k === 'quality') this.changeQuality();
       if (k === 'batterySaver') this.pacer.setCap(this.capFps());
+      if (k === 'theme') this.world.applyTheme();
       if (k === 'autoQuality') {
         this.autoQ = settings.autoQuality;
         this.aq = new AutoQuality();
@@ -79,13 +80,17 @@ class App {
 
   async load() {
     const bar = document.querySelector('#loading .bar i');
-    const step = (p) => (bar.style.width = p + '%');
-    step(5);
+    const label = document.querySelector('#loading .load-step');
+    const step = (p, text) => {
+      bar.style.transform = `scaleX(${p / 100})`;
+      if (text) label.textContent = text;
+    };
+    step(5, 'Chargement des judokas…');
     const [gltf, hands] = await Promise.all([
       new GLTFLoader().loadAsync('./assets/characters/judoka.glb'),
       fetch('./assets/data/hand_poses.json').then((r) => r.json()),
     ]);
-    step(50);
+    step(50, 'Préparation des animations…');
     shared.gltf = gltf;
     let bones = null;
     gltf.scene.traverse((o) => {
@@ -100,10 +105,11 @@ class App {
     nt.repeat.set(7, 7);
     shared.giNormal = nt;
     await sfx.load();
-    step(85);
+    step(85, 'Construction du dojo…');
     // tout le monde 3D et l'interface sont préparés ici, une création par image
     await this.world.build((p) => step(85 + p * 10));
     this.hud = new Hud(this);
+    step(95, 'Préparation des graphismes…');
     await this.warmUp();
     step(100);
     document.getElementById('loading').classList.add('hide');
