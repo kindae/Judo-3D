@@ -37,6 +37,15 @@ test('appareil trop lent : baisse jusqu\'à la plus haute résolution qui tient 
   assert.ok(aq.scale >= 0.65, `ne descend pas plus que nécessaire : ${aq.scale}`);
 });
 
+test('un seul changement de résolution suffit pour atteindre la bonne échelle', () => {
+  const aq = new AutoQuality();
+  const s = run(aq, 6, { fixed: 6, pixels: 40 }); // 46 ms à pleine résolution
+  let changes = 0;
+  for (let i = 1; i < s.length; i++) if (s[i] !== s[i - 1]) changes++;
+  assert.ok(changes <= 2, `changements : ${changes}`);
+  assert.ok(aq.scale < 0.65);
+});
+
 test('ne descend jamais sous le minimum', () => {
   const aq = new AutoQuality({ min: 0.55 });
   run(aq, 30, { fixed: 40, pixels: 40 });

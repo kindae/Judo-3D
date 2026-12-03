@@ -207,6 +207,11 @@ function analyse(run) {
     rendu: run.info,
     chargement_ms: run.loadMs,
     echelle_auto: run.events.filter((e) => e.kind === 'autoquality').map((e) => e.detail),
+    // les 5 pires images et l'évènement le plus proche (changement de résolution, etc.)
+    pires_images: [...f].sort((x, y) => y.dt - x.dt).slice(0, 5).map((x) => {
+      const ev = run.events.reduce((best, e) => (!best || Math.abs(e.t - x.t) < Math.abs(best.t - x.t) ? e : best), null);
+      return { dt: r2(x.dt), evenement: ev ? `${ev.kind} ${ev.detail} (${r2(x.t - ev.t)} ms)` : '' };
+    }),
     erreurs: run.errors.length,
   };
 }

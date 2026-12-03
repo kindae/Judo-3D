@@ -14,6 +14,7 @@ import { FramePacer } from './engine/pacer.js';
 import { AutoQuality } from './engine/autoquality.js';
 import { prof } from './engine/profiler.js';
 import { sfx } from './audio/sfx.js';
+import { byId } from './game/technique.js';
 import { settings, setSetting, onSettings, game, MODE, newTournament } from './game/store.js';
 import './style.css';
 
@@ -257,4 +258,5 @@ class App {
 const app = new App();
 window.__judoApp = app;
 window.__setQuality = (q) => setSetting('quality', q); // banc d'essai
+window.__judoTech = (id) => byId(id); // contrôle visuel des projections
 app.load().then(() => app.start());

@@ -14,6 +14,8 @@ export class AutoQuality {
     this.step = step;
     this.scale = max;
     this.late = new Uint8Array(window);
+    this.times = new Float32Array(window);
+    this.sorted = new Float32Array(window);
     this.n = 0;
     this.lastChange = -Infinity;
     this.calmSince = 0;
@@ -38,6 +40,7 @@ export class AutoQuality {
   update(now, frameMs, targetMs) {
     // tolérance : une image peut arriver un rafraîchissement en retard sans être « lente »
     this.late[this.n % this.late.length] = frameMs > targetMs * 1.3 ? 1 : 0;
+    this.times[this.n % this.times.length] = frameMs;
     this.n++;
     if (this.n < this.late.length) return null;
     const ratio = this.lateRatio();
@@ -53,7 +56,16 @@ export class AutoQuality {
     }
     if (ratio > 0.3 && now - this.lastChange > 600) {
       this.calmSince = 0;
-      if (this.scale > this.min + 1e-6) return this.set(now, Math.max(this.min, this.scale * this.step));
+      if (this.scale > this.min + 1e-6) {
+        // chaque changement de résolution réalloue le canvas (une image longue) : on vise
+        // directement l'échelle nécessaire, estimée d'après le temps d'image médian
+        // (coût des pixels proportionnel au carré de l'échelle), au lieu de descendre cran par cran
+        this.sorted.set(this.times);
+        this.sorted.sort();
+        const med = this.sorted[this.sorted.length >> 1];
+        const want = this.scale * Math.sqrt(targetMs / Math.max(med, targetMs)) * 0.95;
+        return this.set(now, Math.max(this.min, Math.min(this.scale * this.step, want)));
+      }
       return null;
     }
     if (ratio < 0.05) {

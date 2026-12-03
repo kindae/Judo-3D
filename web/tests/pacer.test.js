@@ -97,3 +97,20 @@ test('pas simulé quantifié sur la période de l\'écran', () => {
   simulate(p, 120, 3, { jitter: 0.5, onFrame: (t, dt) => t > 1000 && dts.push(dt) });
   for (const d of dts) assert.ok(Math.abs(d - 1000 / 60) < 0.01, `pas ${d}`);
 });
+
+test('une image isolée très longue (réallocation, ramasse-miettes) ne fait pas chuter la cadence', () => {
+  const p = new FramePacer({ capFps: 60 });
+  // écran 60 Hz, travail léger, mais une image de 800 ms à t = 3 s
+  const period = 1000 / 60;
+  let t = 0;
+  let last = 0;
+  for (let i = 0; i < 60 * 8; i++) {
+    t += period;
+    if (Math.abs(t - 3000) < period / 2) t += 800;
+    if (p.tick(t)) {
+      p.report(t, 3, last ? t - last : period);
+      last = t;
+    }
+  }
+  assert.equal(p.targetFps(), 60);
+});

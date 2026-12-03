@@ -53,6 +53,12 @@ export class FramePacer {
     this.lastRender = 0;
     this.slowSince = 0;
     this.fastSince = 0;
+    this.recent = new Float64Array(15);
+    this.recentSorted = new Float64Array(15);
+    this.iRecent = 0;
+    this.nRecent = 0;
+    this.probing = 0;
+    this.failures = 0;
     // la cadence ne baisse que si la qualité automatique ne peut plus rien (résolution au minimum)
     this.canSlowDown = () => true;
   }
@@ -119,30 +125,47 @@ export class FramePacer {
   /** Durée de travail (CPU) de l'image qui vient d'être rendue et temps d'image réel. */
   report(now, workMs, frameMs) {
     if (!this.adaptive) return;
+    // médiane des dernières images : une image isolée très longue (réallocation, ramasse-
+    // miettes) ne doit pas faire chuter la cadence
+    this.recent[this.iRecent] = frameMs;
+    this.iRecent = (this.iRecent + 1) % this.recent.length;
+    this.nRecent = Math.min(this.nRecent + 1, this.recent.length);
+    const r = this.recentSorted.subarray(0, this.nRecent);
+    r.set(this.recent.subarray(0, this.nRecent));
+    r.sort();
+    const med = r[r.length >> 1];
     const budget = this.period * this.divisor();
-    // l'appareil ne suit pas : les images arrivent nettement en retard sur la cadence visée
-    const late = frameMs > budget * 1.35 || workMs > budget * 0.95;
+    const late = med > budget * 1.35 || workMs > budget * 0.95;
     if (late) {
-      if (!this.slowSince) this.slowSince = now;
       this.fastSince = 0;
+      if (!this.slowSince) this.slowSince = now;
       if (now - this.slowSince > 1500 && this.canSlowDown()) {
-        // cadence régulière inférieure, au plus juste de ce que l'appareil tient
-        const need = Math.ceil(Math.max(frameMs, workMs) / this.period);
-        this.extra = Math.max(this.extra + 1, need - baseDivisor(this.refresh, this.capFps));
-        this.extra = Math.min(this.extra, 30);
+        // cadence régulière juste en dessous de ce que l'appareil tient réellement
+        if (this.probing && now - this.probing < 3000) this.failures = Math.min(this.failures + 1, 4);
+        this.probing = 0;
+        const need = Math.ceil(Math.max(med, workMs) / this.period - 0.2);
+        this.extra = Math.min(30, Math.max(this.extra + 1, need - baseDivisor(this.refresh, this.capFps)));
         this.slowSince = 0;
+        this.nRecent = 0;
       }
     } else {
       this.slowSince = 0;
-      // de la marge : on tente la cadence supérieure (après 4 s confortables)
+      // essai de la cadence supérieure après une période sans retard (attente doublée
+      // après chaque essai raté) : le GPU peut avoir de la marge sans qu'on puisse la mesurer
       const faster = this.period * Math.max(1, this.divisor() - 1);
-      if (this.extra > 0 && workMs < faster * 0.6 && frameMs < budget * 1.1) {
+      if (this.extra > 0 && workMs < faster * 0.6) {
         if (!this.fastSince) this.fastSince = now;
-        if (now - this.fastSince > 4000) {
+        if (now - this.fastSince > 4000 * 2 ** this.failures) {
           this.extra--;
           this.fastSince = 0;
+          this.probing = now;
+          this.nRecent = 0;
         }
       } else this.fastSince = 0;
+      if (this.probing && now - this.probing >= 3000) {
+        this.probing = 0;
+        this.failures = 0; // essai réussi
+      }
     }
   }
 }
