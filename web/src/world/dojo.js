@@ -16,10 +16,14 @@ export function startPosition(side) {
 
 const texLoader = new THREE.TextureLoader();
 const texCache = {};
+/** Promesses de chargement des textures : le préchauffage attend qu'elles soient prêtes. */
+export const texturesPending = [];
 function tex(name, rx, ry, srgb) {
   const key = `${name}_${rx}_${ry}`;
   if (!texCache[key]) {
-    const t = texLoader.load(`./assets/textures/${name}.jpg`);
+    let done;
+    texturesPending.push(new Promise((r) => (done = r)));
+    const t = texLoader.load(`./assets/textures/${name}.jpg`, done, undefined, done);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(rx, ry);
     t.anisotropy = 4;

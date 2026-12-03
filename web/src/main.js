@@ -7,6 +7,7 @@ import { Match } from './game/match.js';
 import { MenuScene } from './ui/menu.js';
 import { Hud } from './ui/hud.js';
 import { World } from './world/world.js';
+import { texturesPending } from './world/dojo.js';
 import { Input } from './ui/input.js';
 import { Quality } from './engine/quality.js';
 import { FramePacer } from './engine/pacer.js';
@@ -29,6 +30,7 @@ class App {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x171410);
     this.camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 60);
+    if (params.has('quality')) settings.quality = parseInt(params.get('quality'), 10);
     this.quality = new Quality(settings);
     this.input = new Input(this);
     this.world = new World(this);
@@ -43,10 +45,7 @@ class App {
     this.forcedPR = params.has('pr') ? parseFloat(params.get('pr')) : 0;
     window.addEventListener('resize', () => this.resize());
     onSettings((k) => {
-      if (k === 'quality') {
-        this.resize();
-        this.world.applyQuality();
-      }
+      if (k === 'quality') this.changeQuality();
       if (k === 'batterySaver') this.pacer.setCap(this.capFps());
       if (k === 'showPerf') this.perfEl.style.display = settings.showPerf ? '' : 'none';
     });
@@ -88,17 +87,60 @@ class App {
     await sfx.load();
     step(85);
     // tout le monde 3D et l'interface sont préparés ici, une création par image
-    await this.world.build((p) => step(85 + p * 13));
+    await this.world.build((p) => step(85 + p * 10));
     this.hud = new Hud(this);
+    await this.warmUp();
     step(100);
     document.getElementById('loading').classList.add('hide');
+  }
+
+  /**
+   * Préchauffage, derrière l'écran de chargement : compilation de tous les shaders
+   * (objets masqués compris), envoi des textures au GPU et une image de chauffe.
+   * Sans cela, la première image du jeu se figeait ~0,7 s (mesuré).
+   */
+  async warmUp() {
+    const t0 = performance.now();
+    await Promise.all(texturesPending);
+    const hidden = [];
+    this.scene.traverse((o) => {
+      if (!o.visible) {
+        hidden.push(o);
+        o.visible = true;
+      }
+    });
+    this.camera.position.set(0, 3, 8);
+    this.camera.lookAt(0, 1, 0);
+    await this.renderer.compileAsync(this.scene, this.camera);
+    this.scene.traverse((o) => {
+      const m = o.material;
+      if (!m) return;
+      for (const mm of Array.isArray(m) ? m : [m]) {
+        for (const k of ['map', 'normalMap', 'roughnessMap', 'emissiveMap']) if (mm[k]) this.renderer.initTexture(mm[k]);
+      }
+    });
+    this.renderer.render(this.scene, this.camera);
+    for (const o of hidden) o.visible = false;
+    prof.note('warmup', `${Math.round(performance.now() - t0)} ms`);
+    console.info(`[Préchauffage] ${Math.round(performance.now() - t0)} ms`);
+  }
+
+  /** Changement de qualité : les nouveaux shaders sont compilés derrière un écran opaque. */
+  async changeQuality() {
+    const busy = document.getElementById('busy');
+    busy.classList.add('show');
+    this.opaque = true;
+    this.resize();
+    this.world.applyQuality();
+    await new Promise((r) => requestAnimationFrame(r));
+    await this.renderer.compileAsync(this.scene, this.camera);
+    this.opaque = false;
+    busy.classList.remove('show');
   }
 
   start() {
     if (params.has('autoplay')) {
       game.autoplay = true;
-      if (params.has('quality')) settings.quality = parseInt(params.get('quality'), 10);
-      this.resize();
       this.startMatch(MODE.QUICK);
     } else this.toMenu();
     requestAnimationFrame((t) => this.frame(t));
@@ -149,9 +191,12 @@ class App {
     const dt = Math.min(stepMs / 1000, 0.1);
     this.lastDt = dt;
     if (this.screen && !this.paused) this.screen.update(dt * this.timeScale);
-    prof.begin('render');
-    this.renderer.render(this.scene, this.camera);
-    prof.end('render');
+    // rien n'est dessiné derrière un écran opaque
+    if (!this.opaque) {
+      prof.begin('render');
+      this.renderer.render(this.scene, this.camera);
+      prof.end('render');
+    }
     if (this.syncGpu) {
       prof.begin('gpu');
       this.renderer.getContext().finish();
@@ -180,4 +225,5 @@ class App {
 
 const app = new App();
 window.__judoApp = app;
+window.__setQuality = (q) => setSetting('quality', q); // banc d'essai
 app.load().then(() => app.start());

@@ -140,7 +140,7 @@ async function runPass(browser, { query, seconds, scenario }) {
     return {
       frames: p.frames.slice(),
       events: p.events.slice(),
-      links: window.__shaderLinks.slice(),
+      links: window.__shaderLinks.filter((l) => l[0] >= (window.__judoProf.frames[0]?.t ?? 0) - 100),
       gpu: window.__gpu.slice(),
       longTasks: window.__longTasks.filter((l) => l[0] >= window.__judoProf.frames[0]?.t - 1000),
       canvas: [c.width, c.height],

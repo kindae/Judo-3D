@@ -10,6 +10,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0f1117; col
 
 #loading { position: fixed; inset: 0; background: #0f1117; display: grid; place-items: center; z-index: 30; transition: opacity .4s; }
 #loading.hide { opacity: 0; pointer-events: none; }
+#busy { position: fixed; inset: 0; background: #0f1117; display: none; place-items: center; z-index: 29; }
+#busy.show { display: grid; }
 .load-box { width: min(420px, 80vw); text-align: center; }
 .load-box h1 { color: #f5c740; letter-spacing: 2px; }
 .bar { height: 8px; border-radius: 4px; background: rgba(0,0,0,.5); overflow: hidden; }
