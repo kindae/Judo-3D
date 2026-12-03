@@ -81,6 +81,7 @@ export class Hud {
     this.pause.classList.remove('show');
     this.result.classList.remove('show');
     clearTimeout(this.resultTimer);
+    this.cacheGen = (this.cacheGen || 0) + 1;
     this.el.style.display = '';
   }
 
@@ -94,6 +95,7 @@ export class Hud {
   announce(text, d = 1.5) {
     console.info('[ARBITRE] ' + text);
     this.annEl.textContent = text;
+    this.cacheGen = (this.cacheGen || 0) + 1;
     this.announceT = d;
   }
 
@@ -103,6 +105,7 @@ export class Hud {
 
   hint(text, d = 3) {
     this.hintEl.textContent = text;
+    this.cacheGen = (this.cacheGen || 0) + 1;
     this.hintT = d;
   }
 
@@ -110,6 +113,7 @@ export class Hud {
     console.info(`[TECHNIQUE] ${name} (${byPlayer ? 'blanc' : 'bleu'})`);
     this.techEl.textContent = name;
     this.techEl.style.color = byPlayer ? '#f5c740' : '#8cb3ff';
+    this.cacheGen = (this.cacheGen || 0) + 1;
     this.techT = 1.6;
   }
 
@@ -148,40 +152,64 @@ export class Hud {
     this.app.startMatch(game.mode);
   }
 
+  /** Écrit dans le DOM seulement si la valeur affichée change (pas de travail inutile). */
+  put(el, key, value, apply) {
+    const c = el.__shown || (el.__shown = {});
+    if (c[key] === value && this.cacheGen === el.__gen) return;
+    c[key] = value;
+    el.__gen = this.cacheGen;
+    apply(value);
+  }
+
   refresh() {
     const m = this.m;
     const b = m.board;
     const dt = this.app.lastDt;
     for (let s = 0; s < 2; s++) {
       const r = this.rows[s];
-      r.bar.style.width = m.fighters[s].stamina + '%';
-      r.sc.textContent = `${b.ippon[s] ? 1 : 0}   ${b.wazaari[s]}   ${b.yuko[s]}`;
-      r.shido.innerHTML = '<i></i>'.repeat(b.shido[s]);
+      // barres : uniquement des transformations (pas de recalcul de mise en page)
+      this.put(r.bar, 'w', Math.round(m.fighters[s].stamina), (v) => (r.bar.style.transform = `scaleX(${v / 100})`));
+      this.put(r.sc, 't', (b.ippon[s] ? 100 : 0) + b.wazaari[s] * 10 + b.yuko[s] * 1000, () => {
+        r.sc.textContent = `${b.ippon[s] ? 1 : 0}   ${b.wazaari[s]}   ${b.yuko[s]}`;
+      });
+      this.put(r.shido, 'n', b.shido[s], (v) => (r.shido.innerHTML = '<i></i>'.repeat(v)));
     }
-    this.time.textContent = m.training ? 'ENTRAÎNEMENT' : b.golden ? '+' + fmt(b.goldenTime) : fmt(b.timeLeft);
-    this.gs.style.display = b.golden ? '' : 'none';
-    this.drawKuzushi();
+    const secs = m.training ? -1 : b.golden ? 100000 + Math.ceil(b.goldenTime) : Math.ceil(b.timeLeft);
+    this.put(this.time, 't', secs, () => {
+      this.time.textContent = m.training ? 'ENTRAÎNEMENT' : b.golden ? '+' + fmt(b.goldenTime) : fmt(b.timeLeft);
+    });
+    this.put(this.gs, 'd', b.golden, (v) => (this.gs.style.display = v ? '' : 'none'));
+    const k = m.cpu.kuzushi;
+    this.put(this.kuz, 'k', Math.round(k.x * 50) * 1000 + Math.round(k.y * 50), () => this.drawKuzushi());
     // technique que déclencherait « Projeter » et efficacité du déséquilibre
     const pl = m.player;
     if (m.phase === PHASE.FIGHT && pl.state === S.GRIP && pl.hasGrip && !game.autoplay) {
       const t = m.chooseTechnique(pl);
-      const al = alignment(t, [m.cpu.kuzushi.x, m.cpu.kuzushi.y]);
-      this.prev.textContent = `PROJETER → ${t.name} · déséquilibre ${Math.round(al * 100)} %`;
-      this.prev.style.color = al < t.min ? '#bbb' : al < 0.55 ? '#f5c740' : '#66ff80';
-    } else this.prev.textContent = '';
+      this._k = this._k || [0, 0];
+      this._k[0] = k.x;
+      this._k[1] = k.y;
+      const al = Math.round(alignment(t, this._k) * 100);
+      this.put(this.prev, 't', t.id + al, () => {
+        this.prev.textContent = `PROJETER → ${t.name} · déséquilibre ${al} %`;
+        this.prev.style.color = al < t.min * 100 ? '#bbb' : al < 55 ? '#f5c740' : '#66ff80';
+      });
+    } else this.put(this.prev, 't', '', () => (this.prev.textContent = ''));
     const os = m.phase === PHASE.OSAEKOMI;
-    this.osae.style.display = os ? '' : 'none';
+    this.put(this.osae, 'd', os, (v) => (this.osae.style.display = v ? '' : 'none'));
     if (os) {
       const o = m.osae;
-      this.osaeBar.style.width = (100 * o.time) / b.osaekomiLimit() + '%';
-      this.osaeTxt.textContent = `OSAEKOMI ${Math.floor(o.time)} s · ${o.tori === pl ? 'Vous immobilisez' : 'Vous êtes immobilisé'} · dégagement ${Math.round(o.escape * 100)} %`;
+      this.put(this.osaeBar, 'w', Math.round((200 * o.time) / b.osaekomiLimit()), (v) => (this.osaeBar.style.transform = `scaleX(${v / 200})`));
+      this.put(this.osaeTxt, 't', Math.floor(o.time) * 1000 + Math.round(o.escape * 100), () => {
+        this.osaeTxt.textContent = `OSAEKOMI ${Math.floor(o.time)} s · ${o.tori === pl ? 'Vous immobilisez' : 'Vous êtes immobilisé'} · dégagement ${Math.round(o.escape * 100)} %`;
+      });
     }
     this.announceT -= dt / Math.max(this.app.timeScale, 0.01);
-    this.annEl.style.opacity = Math.max(0, Math.min(1, this.announceT * 2));
     this.hintT -= dt;
-    this.hintEl.style.opacity = Math.max(0, Math.min(1, this.hintT * 2));
     this.techT -= dt;
-    this.techEl.style.opacity = Math.max(0, Math.min(1, this.techT * 2));
+    const op = (t) => Math.round(Math.max(0, Math.min(1, t * 2)) * 20) / 20;
+    this.put(this.annEl, 'o', op(this.announceT), (v) => (this.annEl.style.opacity = v));
+    this.put(this.hintEl, 'o', op(this.hintT), (v) => (this.hintEl.style.opacity = v));
+    this.put(this.techEl, 'o', op(this.techT), (v) => (this.techEl.style.opacity = v));
     if (this.touch) this.touch.update();
   }
 

@@ -15,6 +15,14 @@ const PARAMS = [
   { react: 0.18, defend: 0.75, throwK: 0.32, aggr: 0.85, escape: 6.0, anticip: 0.6, push: 1.0 },
 ];
 const rnd = (a, b) => a + Math.random() * (b - a);
+// vecteurs de travail réutilisés (aucune allocation à chaque image)
+const _d = new THREE.Vector2();
+const _n = new THREE.Vector2();
+const _tan = new THREE.Vector2();
+const _toC = new THREE.Vector2();
+const _want = new THREE.Vector2();
+const _side = new THREE.Vector2();
+const _k = [0, 0];
 
 export class AI {
   /** level : 0 facile, 1 normal, 2 difficile (valeurs intermédiaires interpolées). */
@@ -84,25 +92,25 @@ export class AI {
   }
 
   dirToOpp() {
-    return new THREE.Vector2(this.o.position.x - this.f.position.x, this.o.position.z - this.f.position.z);
+    return _d.set(this.o.position.x - this.f.position.x, this.o.position.z - this.f.position.z);
   }
 
   freePlay() {
     const f = this.f;
     const d = this.dirToOpp();
     const dist = d.length();
-    const n = d.clone().normalize();
-    const tangent = new THREE.Vector2(-n.y, n.x).multiplyScalar(this.circle);
+    const n = _n.copy(d).normalize();
+    const tangent = _tan.set(-n.y, n.x).multiplyScalar(this.circle);
     // rester loin des bords
     const pos = f.flatPos();
-    const toCenter = pos.clone().normalize().multiplyScalar(-THREE.MathUtils.clamp((pos.length() - 2.5) / 1.5, 0, 1));
+    const toCenter = _toC.copy(pos).normalize().multiplyScalar(-THREE.MathUtils.clamp((pos.length() - 2.5) / 1.5, 0, 1));
     const tired = f.stamina < 28;
     if (this.think <= 0) {
       this.think = rnd(0.6, 1.4);
       if (Math.random() < 0.3) this.circle = -this.circle;
       this.plan = tired || this.passive ? 'keep' : Math.random() < this.p.aggr ? 'approach' : 'keep';
     }
-    const want = new THREE.Vector2();
+    const want = _want.set(0, 0);
     if (this.plan === 'approach') {
       want.copy(n).multiplyScalar(0.9).addScaledVector(tangent, 0.2);
       if (dist < 0.95 && f.stamina > 20) this.m.onAction(f, 'grip');
@@ -144,8 +152,8 @@ export class AI {
       this.plan = r < 0.38 ? 'push' : r < 0.72 ? 'pull' : r < 0.9 ? 'side' : 'diag';
       if (Math.random() < 0.5) this.circle = -this.circle;
     }
-    const want = new THREE.Vector2();
-    const side = new THREE.Vector2(-d.y, d.x).multiplyScalar(this.circle);
+    const want = _want.set(0, 0);
+    const side = _side.set(-d.y, d.x).multiplyScalar(this.circle);
     if (this.plan === 'push') want.copy(d);
     else if (this.plan === 'pull') want.copy(d).multiplyScalar(-0.8);
     else if (this.plan === 'side') want.copy(side);
@@ -153,13 +161,15 @@ export class AI {
     f.moveInput.copy(want).multiplyScalar(this.p.push);
     if (f.techCooldown <= 0 && f.stamina > 22) {
       const tech = m.chooseTechnique(f, false);
-      if (alignment(tech, [o.kuzushi.x, o.kuzushi.y]) > this.p.throwK) {
+      _k[0] = o.kuzushi.x;
+      _k[1] = o.kuzushi.y;
+      if (alignment(tech, _k) > this.p.throwK) {
         m.onAction(f, 'throw');
         return;
       }
       // technique favorite quand l'adversaire est fortement penché vers l'avant
       const sp = m.chooseTechnique(f, true);
-      if (alignment(sp, [o.kuzushi.x, o.kuzushi.y]) > this.p.throwK + 0.1 && f.stamina > 45 && Math.random() < 0.5) {
+      if (alignment(sp, _k) > this.p.throwK + 0.1 && f.stamina > 45 && Math.random() < 0.5) {
         m.onAction(f, 'special');
         return;
       }

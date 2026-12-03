@@ -6,6 +6,10 @@ const KEYS_MOVE = {
   KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1],
   KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
 };
+const _v = new THREE.Vector2();
+const _fwd = new THREE.Vector3();
+const _right = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
 const KEYS_ACTION = { KeyJ: 'grip', KeyK: 'throw', KeyL: 'defend', KeyI: 'special', KeyU: 'pin' };
 
 export class Input {
@@ -35,18 +39,21 @@ export class Input {
 
   /** Applique les entrées au judoka du joueur (direction relative à la caméra). */
   apply(player, match) {
-    const v = new THREE.Vector2();
-    for (const k of this.held) if (KEYS_MOVE[k]) v.add(new THREE.Vector2(...KEYS_MOVE[k]));
+    const v = _v.set(0, 0);
+    for (const k of this.held) {
+      const m = KEYS_MOVE[k];
+      if (m) {
+        v.x += m[0];
+        v.y += m[1];
+      }
+    }
     if (v.length() > 1) v.normalize();
     if (this.touchMove.length() > v.length()) v.copy(this.touchMove);
-    const cam = this.app.camera;
-    const fwd = new THREE.Vector3();
-    cam.getWorldDirection(fwd);
+    const fwd = this.app.camera.getWorldDirection(_fwd);
     fwd.y = 0;
     fwd.normalize();
-    const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
-    const w = right.multiplyScalar(v.x).add(fwd.multiplyScalar(v.y));
-    player.moveInput.set(w.x, w.z);
+    const right = _right.crossVectors(fwd, UP).normalize();
+    player.moveInput.set(right.x * v.x + fwd.x * v.y, right.z * v.x + fwd.z * v.y);
     player.defending = this.held.has('KeyL') || this.touchDefend;
     while (this.queue.length) match.onAction(player, this.queue.shift());
   }
@@ -132,7 +139,11 @@ export class TouchControls {
   }
 
   update() {
-    if (this.match) this.pin.style.display = this.match.canPin(this.match.player) ? '' : 'none';
+    const v = !!this.match && this.match.canPin(this.match.player);
+    if (v !== this.pinShown) {
+      this.pinShown = v;
+      this.pin.style.display = v ? '' : 'none';
+    }
   }
 
   dispose() {

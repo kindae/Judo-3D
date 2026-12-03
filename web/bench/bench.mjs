@@ -58,6 +58,17 @@ const INIT = () => {
   };
   window.__shaderLinks = [];
   window.__longTasks = [];
+  // débit d'allocation : somme des hausses du tas JS (échantillonné toutes les 100 ms)
+  window.__heap = { last: 0, alloc: 0, gcs: 0, t0: 0 };
+  setInterval(() => {
+    const m = performance.memory;
+    if (!m) return;
+    const h = window.__heap;
+    const u = m.usedJSHeapSize;
+    if (h.last && u > h.last) h.alloc += u - h.last;
+    if (h.last && u < h.last - 256 * 1024) h.gcs++;
+    h.last = u;
+  }, 100);
   try {
     new PerformanceObserver((l) => l.getEntries().forEach((e) => window.__longTasks.push([e.startTime, e.duration])))
       .observe({ type: 'longtask', buffered: true });
@@ -123,6 +134,9 @@ async function runPass(browser, { query, seconds, scenario }) {
       }
     };
     window.__judoProf.reset();
+    window.__heap.alloc = 0;
+    window.__heap.gcs = 0;
+    window.__heap.t0 = performance.now();
   });
   const t0 = Date.now();
   if (scenario) {
@@ -142,6 +156,7 @@ async function runPass(browser, { query, seconds, scenario }) {
       events: p.events.slice(),
       links: window.__shaderLinks.filter((l) => l[0] >= (window.__judoProf.frames[0]?.t ?? 0) - 100),
       gpu: window.__gpu.slice(),
+      heap: { ...window.__heap, t1: performance.now() },
       longTasks: window.__longTasks.filter((l) => l[0] >= window.__judoProf.frames[0]?.t - 1000),
       canvas: [c.width, c.height],
       info: { calls: app.renderer.info.render.calls, triangles: app.renderer.info.render.triangles,
@@ -184,6 +199,8 @@ function analyse(run) {
     sous_systemes_ms: sub,
     gpu_ms: { moy: r2(mean(run.gpu.map((g) => g[1]))), p95: r2(pct(run.gpu.map((g) => g[1]), 95)),
       pire: r2(Math.max(0, ...run.gpu.map((g) => g[1]))), mesures: run.gpu.length },
+    allocation_mo_par_s: r2(run.heap.alloc / 1048576 / Math.max(1, (run.heap.t1 - run.heap.t0) / 1000)),
+    ramasse_miettes: run.heap.gcs,
     compilations_shaders: run.links.length,
     compilations_ms: r2(run.links.reduce((a, l) => a + l[1], 0)),
     canvas: run.canvas,
@@ -195,7 +212,7 @@ function analyse(run) {
 
 const browser = await chromium.launch({
   headless: false,
-  args: ['--use-gl=angle', '--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-renderer-backgrounding',
+  args: ['--enable-precise-memory-info', '--use-gl=angle', '--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-renderer-backgrounding',
     '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows'],
 });
 const result = { label: LABEL, viewport: VP, date: new Date().toISOString(), url: URL_BASE };
@@ -223,4 +240,5 @@ console.log(`[bench] calcul du jeu (CPU) ${a.calcul_jeu_ms.moy} ms/img · envoi 
 const c = result.C;
 console.log(`[bench] passe C : ${c.img_par_s} img/s · médiane ${c.image_ms.mediane} ms · p99 ${c.image_ms.p99} · pire ${c.image_ms.pire} · à-coups ${c.a_coups}`);
 console.log(`[bench] CPU/image (A) : médiane ${a.cpu_image_ms.mediane} · p99 ${a.cpu_image_ms.p99} · pire ${a.cpu_image_ms.pire} ms · images CPU > 16,7 ms : ${a.a_coups_cpu_16ms} · tâches longues ${a.taches_longues.nombre} (pire ${a.taches_longues.pire_ms} ms) · apparition pire ${a.sous_systemes_ms.spawn.pire} ms`);
+console.log(`[bench] mémoire : ${a.allocation_mo_par_s} Mo/s alloués · ${a.ramasse_miettes} ramasse-miettes · passe C : ${c.allocation_mo_par_s} Mo/s, ${c.ramasse_miettes} ramasse-miettes`);
 console.log(`[bench] -> ${file}`);

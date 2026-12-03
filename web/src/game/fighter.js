@@ -3,7 +3,7 @@
 // Portage de godot/scripts/fighter/fighter.gd.
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { ENDS } from '../anim/library.js';
+import { ENDS, applyStaticPose } from '../anim/library.js';
 import { TATAMI_H } from '../world/dojo.js';
 import { sfx } from '../audio/sfx.js';
 import { prof } from '../engine/profiler.js';
@@ -19,7 +19,7 @@ const HAIR_COLORS = [0x291c14, 0x0f0d0d];
 const HAIRS = ['Hair_SimpleParted', 'Hair_Buzzed'];
 
 /** Ressources partagées : modèle source, clips, textures. */
-export const shared = { gltf: null, clips: null, giNormal: null, blobTex: null };
+export const shared = { gltf: null, clips: null, staticPose: {}, giNormal: null, blobTex: null };
 
 function blobTexture() {
   if (shared.blobTex) return shared.blobTex;
@@ -57,6 +57,13 @@ export class Fighter {
     this.landed = false;
     this.listeners = [];
     this.stepT = 0;
+    // vecteurs de travail réutilisés (aucune allocation dans les boucles chaudes)
+    this._fwd = new THREE.Vector3();
+    this._flat = new THREE.Vector2();
+    this._mv = new THREE.Vector2();
+    this._left = new THREE.Vector3();
+    this._step = new THREE.Vector3();
+    this._pel = new THREE.Vector3();
 
     this.root = new THREE.Group();
     this.root.name = 'Fighter' + side;
@@ -64,6 +71,7 @@ export class Fighter {
     this.root.add(this.model);
     this.materials(giColor ?? (side === 0 ? GI_WHITE : GI_BLUE), beltColor, hairVariant);
     this.pelvis = this.model.getObjectByName('pelvis');
+    applyStaticPose(this.model, shared.staticPose);
     this.mixer = new THREE.AnimationMixer(this.model);
     this.mixer.addEventListener('finished', (e) => this.onFinished(e.action));
     // ombre de contact douce
@@ -206,17 +214,18 @@ export class Fighter {
   }
 
   // ------------------------------------------------------------------ utilitaires
-  forward() {
+  /** Direction du regard (vecteur réutilisé : à copier si on doit le garder). */
+  forward(out = this._fwd) {
     const r = this.root.rotation.y;
-    return new THREE.Vector3(Math.sin(r), 0, Math.cos(r));
+    return out.set(Math.sin(r), 0, Math.cos(r));
   }
 
   get position() {
     return this.root.position;
   }
 
-  flatPos() {
-    return new THREE.Vector2(this.root.position.x, this.root.position.z);
+  flatPos(out = this._flat) {
+    return out.set(this.root.position.x, this.root.position.z);
   }
 
   faceTowards(target, dt, rate = 8) {
@@ -248,9 +257,10 @@ export class Fighter {
     return this.cur === 'down' || this.cur === 'pinned_uke' || this.cur.includes('_uke');
   }
 
-  pelvisWorld() {
-    this.model.updateMatrixWorld(true);
-    return this.pelvis.getWorldPosition(new THREE.Vector3());
+  /** Position du bassin dans le monde (met à jour la seule chaîne des parents). */
+  pelvisWorld(out = new THREE.Vector3()) {
+    this.pelvis.updateWorldMatrix(true, false);
+    return out.setFromMatrixPosition(this.pelvis.matrixWorld);
   }
 
   // ------------------------------------------------------------------ mise à jour
@@ -259,7 +269,7 @@ export class Fighter {
     this.techCooldown = Math.max(0, this.techCooldown - dt);
     let regen = 7;
     if (this.state === S.GRIP) regen = 3;
-    else if ([S.ATTACK, S.PIN, S.PINNED, S.THROWN].includes(this.state)) regen = 0;
+    else if (this.state === S.ATTACK || this.state === S.PIN || this.state === S.PINNED || this.state === S.THROWN) regen = 0;
     if (this.defending) regen -= 4;
     this.stamina = THREE.MathUtils.clamp(this.stamina + regen * dt, 0, MAX_STAMINA);
     if (this.infiniteStamina) this.stamina = MAX_STAMINA;
@@ -276,13 +286,13 @@ export class Fighter {
   /** Déplacement libre ou en saisie. Retourne le déplacement monde voulu pour ce pas. */
   locomotion(dt, oppPos) {
     if (!this.faceLock) this.faceTowards(oppPos, dt, this.state === S.FREE ? 10 : 6);
-    const mv = this.moveInput.clone();
+    // aucun objet créé ici : vecteurs de travail réutilisés à chaque image
+    const mv = this._mv.copy(this.moveInput);
     if (mv.length() > 1) mv.normalize();
     const fwd = this.forward();
-    const left = new THREE.Vector3(fwd.z, 0, -fwd.x); // UP x fwd
-    const w = new THREE.Vector3(mv.x, 0, mv.y);
-    const f = w.dot(fwd);
-    const l = w.dot(left);
+    const left = this._left.set(fwd.z, 0, -fwd.x); // UP x fwd
+    const f = mv.x * fwd.x + mv.y * fwd.z;
+    const l = mv.x * left.x + mv.y * left.z;
     const gripping = this.state === S.GRIP;
     const prefix = gripping ? 'gwalk_' : 'walk_';
     if (this.defending && gripping) this.play('defend', 0.2);
@@ -301,11 +311,11 @@ export class Fighter {
     let speed = gripping ? GRIP_SPEED : Math.abs(f) >= Math.abs(l) ? WALK_SPEED : SIDE_SPEED;
     if (this.defending) speed *= 0.5;
     if (this.stamina < 15) speed *= 0.7;
-    return fwd.multiplyScalar(f).add(left.multiplyScalar(l)).multiplyScalar(speed * dt);
+    return this._step.copy(fwd).multiplyScalar(f).addScaledVector(left, l).multiplyScalar(speed * dt);
   }
 
   updateBlob() {
-    const p = this.pelvisWorld();
+    const p = this.pelvisWorld(this._pel);
     const lying = this.isLying();
     this.blob.position.set(p.x, TATAMI_H + 0.002, p.z);
     const h = THREE.MathUtils.clamp(p.y, 0.1, 1);

@@ -5,6 +5,8 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   base: './',
   build: {
+    sourcemap: false,
+    minify: process.env.NOMINIFY ? false : 'oxc',
     target: 'es2020',
     assetsInlineLimit: 0,
     chunkSizeWarningLimit: 1200,

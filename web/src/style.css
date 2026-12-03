@@ -41,6 +41,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0f1117; col
 .board .row.b .chip { background: #1f52d9; }
 .board .who { width: 170px; font-size: 16px; }
 .board .who .bar { height: 8px; margin-top: 3px; }
+.board .who .bar i, .osae .bar i { width: 100%; transform-origin: 0 50%; transform: scaleX(0); will-change: transform; }
 .board .who .bar i { background: #59d973; }
 .board .sc { font-size: 26px; width: 150px; text-align: center; white-space: pre; }
 .board .shido { width: 52px; display: flex; gap: 3px; }

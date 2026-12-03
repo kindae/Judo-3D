@@ -21,7 +21,9 @@ const params = new URLSearchParams(location.search);
 class App {
   constructor() {
     this.canvas = document.getElementById('game');
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
+    // anticrénelage matériel (MSAA) : choisi à la création du contexte selon la qualité
+    const aa = params.has('aa') ? params.get('aa') === '1' : true;
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: aa, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
@@ -78,7 +80,9 @@ class App {
     gltf.scene.traverse((o) => {
       if (o.isSkinnedMesh && !bones) bones = o.skeleton.bones;
     });
-    shared.clips = buildLibrary(bones, hands.Sword_Idle).clips;
+    const lib = buildLibrary(bones, hands.Sword_Idle);
+    shared.clips = lib.clips;
+    shared.staticPose = lib.staticPose;
     step(80);
     const nt = new THREE.TextureLoader().load('./assets/textures/gi_fabric_normal.jpg');
     nt.wrapS = nt.wrapT = THREE.RepeatWrapping;

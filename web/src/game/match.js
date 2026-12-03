@@ -23,6 +23,15 @@ const MIN_DIST = 0.72;
 const NEWAZA_WINDOW = 3;
 const PASSIVITY_TIME = 45;
 const rnd = (a, b) => a + Math.random() * (b - a);
+// vecteurs de travail réutilisés : aucune allocation dans la boucle de combat
+const _mid = new THREE.Vector3();
+const _n = new THREE.Vector3();
+const _t = new THREE.Vector3();
+const _w = new THREE.Vector3();
+const _left = new THREE.Vector3();
+const _mv = new THREE.Vector2();
+const _eff = new THREE.Vector2();
+const _k = [0, 0];
 
 export class Match {
   constructor(app) {
@@ -182,12 +191,10 @@ export class Match {
    */
   chooseTechnique(f, special = false) {
     if (special) return byId(settings.tokui) || byId('uchi_mata');
-    const mv = f.moveInput.clone();
+    const mv = _mv.copy(f.moveInput);
     if (mv.length() > 1) mv.normalize();
-    const toOpp = new THREE.Vector3().subVectors(f.opponent.position, f.position).setY(0).normalize();
-    const left = new THREE.Vector3(toOpp.z, 0, -toOpp.x);
-    const w = new THREE.Vector3(mv.x, 0, mv.y);
-    const fw = w.dot(toOpp);
+    const toOpp = _t.subVectors(f.opponent.position, f.position).setY(0).normalize();
+    const fw = mv.x * toOpp.x + mv.y * toOpp.z;
     const n = mv.length();
     if (n > 0.35) {
       if (fw > 0.6 * n) return byId('o_soto_gari');
@@ -310,16 +317,16 @@ export class Match {
       b.position.add(pair);
       this.applyKuzushi(a, b, dt);
       this.applyKuzushi(b, a, dt);
-      const mid = new THREE.Vector3().addVectors(a.position, b.position).multiplyScalar(0.5);
-      const n = new THREE.Vector3().subVectors(b.position, a.position).setY(0).normalize();
+      const mid = _mid.addVectors(a.position, b.position).multiplyScalar(0.5);
+      const n = _n.subVectors(b.position, a.position).setY(0).normalize();
       const k = Math.min(1, dt * 6);
-      a.position.lerp(mid.clone().addScaledVector(n, -GRIP_DIST * 0.5), k);
-      b.position.lerp(mid.clone().addScaledVector(n, GRIP_DIST * 0.5), k);
+      a.position.lerp(_t.copy(mid).addScaledVector(n, -GRIP_DIST * 0.5), k);
+      b.position.lerp(_t.copy(mid).addScaledVector(n, GRIP_DIST * 0.5), k);
       if (!a.hasGrip && !b.hasGrip) this.disengage();
     } else {
       a.position.add(a.locomotion(dt, b.position));
       b.position.add(b.locomotion(dt, a.position));
-      const d = new THREE.Vector3().subVectors(b.position, a.position).setY(0);
+      const d = _n.subVectors(b.position, a.position).setY(0);
       if (d.length() < MIN_DIST) {
         const push = d.normalize().multiplyScalar((MIN_DIST - d.length()) * 0.5);
         a.position.sub(push);
@@ -351,18 +358,19 @@ export class Match {
   /** tori pousse/tire : modifie le déséquilibre d'uke (repère d'uke). */
   applyKuzushi(tori, uke, dt) {
     if (!tori.hasGrip) return;
-    const mv = tori.moveInput.clone();
+    const mv = _mv.copy(tori.moveInput);
     if (mv.length() > 1) mv.normalize();
     if (mv.length() < 0.15) return;
-    const w = new THREE.Vector3(mv.x, 0, mv.y);
+    const w = _w.set(mv.x, 0, mv.y);
     const fwd = uke.forward();
-    const left = new THREE.Vector3(fwd.z, 0, -fwd.x);
-    const effect = new THREE.Vector2(w.dot(left), w.dot(fwd));
+    const left = _left.set(fwd.z, 0, -fwd.x);
+    const effect = _eff.set(w.dot(left), w.dot(fwd));
     // résistance d'uke : marcher contre la poussée ou se mettre en défense
     let resist = 0;
-    const uw = new THREE.Vector3(uke.moveInput.x, 0, uke.moveInput.y);
-    if (uw.length() > 0.15) {
-      resist = THREE.MathUtils.clamp(uw.clone().normalize().dot(w.clone().normalize().negate()), 0, 1) * 0.7;
+    const ul = uke.moveInput.length();
+    if (ul > 0.15) {
+      const wl = w.length();
+      resist = THREE.MathUtils.clamp(-(uke.moveInput.x * w.x + uke.moveInput.y * w.z) / (ul * wl), 0, 1) * 0.7;
       if (resist > 0) uke.spend(5 * dt);
     }
     if (uke.defending) resist += 0.45;
@@ -471,7 +479,9 @@ export class Match {
 
   decideThrow(ti) {
     const { tori, uke, tech } = ti;
-    const align = alignment(tech, [uke.kuzushi.x, uke.kuzushi.y]);
+    _k[0] = uke.kuzushi.x;
+    _k[1] = uke.kuzushi.y;
+    const align = alignment(tech, _k);
     const sincePress = this.clock - uke.lastDefendPress;
     const defended = uke.defending || sincePress < tech.window + 0.05;
     // défense parfaite : déclenchée dans les tout premiers instants de l'attaque

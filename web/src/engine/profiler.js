@@ -7,29 +7,36 @@
 
 const CAP = 20000;
 
+/**
+ * Les mesures sont rangées dans des tableaux typés circulaires (aucune allocation par
+ * image) ; `frames` reconstruit la liste d'objets seulement quand on la lit.
+ */
 export class Profiler {
   constructor() {
     this.names = ['ai', 'logic', 'anim', 'spawn', 'ui', 'camera', 'render', 'gpu'];
-    this.cur = {};
-    this.start = {};
-    for (const n of this.names) this.cur[n] = 0;
-    this.frames = []; // [{t, dt, ai, logic, ...}]
+    this.idx = {};
+    this.names.forEach((n, i) => (this.idx[n] = i));
+    this.cur = new Float64Array(this.names.length);
+    this.start = new Float64Array(this.names.length);
+    this.cols = this.names.map(() => new Float32Array(CAP));
+    this.t = new Float64Array(CAP);
+    this.dt = new Float32Array(CAP);
+    this.n = 0; // nombre total d'images enregistrées
     this.enabled = true;
-    this.events = []; // évènements notables (création, compilation de shaders...)
+    this.events = []; // évènements notables (rares)
   }
 
   begin(name) {
-    this.start[name] = performance.now();
+    this.start[this.idx[name]] = performance.now();
   }
 
   end(name) {
-    const s = this.start[name];
-    if (s !== undefined) this.cur[name] += performance.now() - s;
+    const i = this.idx[name];
+    this.cur[i] += performance.now() - this.start[i];
   }
 
-  /** Ajoute une durée mesurée ailleurs. */
   add(name, ms) {
-    this.cur[name] = (this.cur[name] || 0) + ms;
+    this.cur[this.idx[name]] += ms;
   }
 
   note(kind, detail) {
@@ -37,19 +44,32 @@ export class Profiler {
     if (this.events.length > 2000) this.events.shift();
   }
 
-  /** Fin d'image : enregistre la durée depuis l'image précédente et les sous-systèmes. */
   frame(now, dt) {
     if (this.enabled) {
-      const f = { t: now, dt };
-      for (const n of this.names) f[n] = this.cur[n];
-      this.frames.push(f);
-      if (this.frames.length > CAP) this.frames.shift();
+      const k = this.n % CAP;
+      this.t[k] = now;
+      this.dt[k] = dt;
+      for (let i = 0; i < this.cur.length; i++) this.cols[i][k] = this.cur[i];
+      this.n++;
     }
-    for (const n of this.names) this.cur[n] = 0;
+    this.cur.fill(0);
+  }
+
+  /** Liste des images enregistrées (pour le banc d'essai). */
+  get frames() {
+    const out = [];
+    const count = Math.min(this.n, CAP);
+    for (let j = this.n - count; j < this.n; j++) {
+      const k = j % CAP;
+      const f = { t: this.t[k], dt: this.dt[k] };
+      this.names.forEach((nm, i) => (f[nm] = this.cols[i][k]));
+      out.push(f);
+    }
+    return out;
   }
 
   reset() {
-    this.frames.length = 0;
+    this.n = 0;
     this.events.length = 0;
   }
 }

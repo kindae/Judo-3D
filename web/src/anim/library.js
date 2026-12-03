@@ -110,6 +110,15 @@ function makeClip(solver, name, keys, length, loop) {
 
 let cache = null;
 
+/** Applique sur un modèle les valeurs des pistes constantes retirées des animations. */
+export function applyStaticPose(model, staticPose) {
+  for (const name in staticPose) {
+    const [node, prop] = name.split('.');
+    const o = model.getObjectByName(node);
+    if (o) o[prop].fromArray(staticPose[name]);
+  }
+}
+
 /** Construit toutes les animations (une fois). */
 export function buildLibrary(bones, fist) {
   if (cache) return cache;
@@ -163,7 +172,28 @@ export function buildLibrary(bones, fist) {
   for (const k in gs) add(k, gs[k], gs[k][gs[k].length - 1][0]);
   add('ref_osaekomi', A.refOsaekomi(), 1.6, true);
   add('ref_toketa', A.refToketa(), 1.4);
-  cache = { clips, ms: performance.now() - t0 };
-  console.info(`[Anims] ${Object.keys(clips).length} animations générées en ${cache.ms.toFixed(0)} ms`);
+  // Pistes constantes dans TOUTES les animations (les doigts, fermés en permanence) :
+  // inutile de les réévaluer à chaque image. On les retire et on applique leur valeur
+  // une fois pour toutes sur le squelette (voir applyStaticPose).
+  const staticPose = {};
+  const first = Object.values(clips)[0];
+  let removed = 0;
+  for (const tr of first.tracks) {
+    const v0 = tr.values.slice(0, tr.getValueSize());
+    let constant = true;
+    for (const c of Object.values(clips)) {
+      const t = c.tracks.find((x) => x.name === tr.name);
+      for (let i = 0; i < t.values.length && constant; i++) if (Math.abs(t.values[i] - v0[i % v0.length]) > 1e-5) constant = false;
+      if (!constant) break;
+    }
+    if (constant) staticPose[tr.name] = Array.from(v0);
+  }
+  for (const c of Object.values(clips)) {
+    const before = c.tracks.length;
+    c.tracks = c.tracks.filter((t) => !(t.name in staticPose));
+    removed += before - c.tracks.length;
+  }
+  cache = { clips, staticPose, ms: performance.now() - t0 };
+  console.info(`[Anims] ${Object.keys(clips).length} animations générées en ${cache.ms.toFixed(0)} ms · ${Object.keys(staticPose).length} pistes constantes retirées par animation`);
   return cache;
 }

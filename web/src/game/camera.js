@@ -3,6 +3,10 @@
 // Portage de godot/scripts/camera/match_camera.gd.
 import * as THREE from 'three';
 
+const _mid = new THREE.Vector3();
+const _tf = new THREE.Vector3();
+const _pos = new THREE.Vector3();
+
 export class MatchCamera {
   constructor(cam, match) {
     this.cam = cam;
@@ -30,12 +34,13 @@ export class MatchCamera {
   update(dt, instant = false) {
     const a = this.m.player.position;
     const b = this.m.cpu.position;
-    const mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
+    const mid = _mid.addVectors(a, b).multiplyScalar(0.5);
     const sep = Math.hypot(a.x - b.x, a.z - b.z);
-    const tf = mid.clone().add(new THREE.Vector3(0, 0.95, 0));
+    const tf = _tf.copy(mid);
+    tf.y += 0.95;
     let wantDist = THREE.MathUtils.clamp(3.2 + sep * 0.75, 3.4, 6.5);
     if (this.focus) {
-      tf.copy(this.focus.pelvisWorld());
+      this.focus.pelvisWorld(tf);
       tf.y = THREE.MathUtils.clamp(tf.y, 0.5, 1);
       wantDist = 3.9;
     }
@@ -55,8 +60,10 @@ export class MatchCamera {
     this.yaw += d * k * 0.8;
     if (instant) this.yaw = wantYaw;
     this.dist += (wantDist - this.dist) * k;
-    const back = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
-    const pos = this.f.clone().addScaledVector(back, -this.dist).add(new THREE.Vector3(0, 1.05 + this.dist * 0.16, 0));
+    const pos = _pos.copy(this.f);
+    pos.x -= Math.sin(this.yaw) * this.dist;
+    pos.z -= Math.cos(this.yaw) * this.dist;
+    pos.y += 1.05 + this.dist * 0.16;
     pos.x = THREE.MathUtils.clamp(pos.x, -12.4, 12.4);
     pos.z = THREE.MathUtils.clamp(pos.z, -10.6, 10.6);
     if (this.shakeAmt > 0) {

@@ -40,13 +40,17 @@ export class FramePacer {
   constructor({ capFps = Infinity, adaptive = true } = {}) {
     this.capFps = capFps;
     this.adaptive = adaptive;
-    this.deltas = []; // intervalles bruts entre rafraîchissements
+    // intervalles bruts entre rafraîchissements (tampon circulaire, aucune allocation)
+    this.deltas = new Float64Array(90);
+    this.nDeltas = 0;
+    this.iDelta = 0;
+    this.sortBuf = new Float64Array(90);
+    this.sinceEstimate = 0;
     this.period = 1000 / 60; // période estimée de l'écran (ms)
     this.refresh = 60;
     this.extra = 0; // diviseur supplémentaire ajouté par l'adaptation
     this.lastVsync = 0;
     this.lastRender = 0;
-    this.work = []; // durée de travail des dernières images rendues
     this.slowSince = 0;
     this.fastSince = 0;
   }
@@ -74,14 +78,18 @@ export class FramePacer {
       const d = now - this.lastVsync;
       // un intervalle très long (onglet caché, ralentissement) n'est pas une période d'écran
       if (d > 2 && d < 60) {
-        this.deltas.push(d);
-        if (this.deltas.length > 90) this.deltas.shift();
-        if (this.deltas.length >= 20) {
-          const s = [...this.deltas].sort((a, b) => a - b);
+        this.deltas[this.iDelta] = d;
+        this.iDelta = (this.iDelta + 1) % this.deltas.length;
+        this.nDeltas = Math.min(this.nDeltas + 1, this.deltas.length);
+        // estimation recalculée toutes les 10 images seulement (le tri coûte)
+        if (this.nDeltas >= 20 && ++this.sinceEstimate >= 10) {
+          this.sinceEstimate = 0;
+          const s = this.sortBuf.subarray(0, this.nDeltas);
+          s.set(this.deltas.subarray(0, this.nDeltas));
+          s.sort();
           // 25e centile : la vraie période même si des rafraîchissements sont manqués,
           // sans être trompé par la gigue des horodatages
-          this.period = s[Math.floor(s.length * 0.25)];
-          this.refresh = snapRefresh(1000 / this.period);
+          this.refresh = snapRefresh(1000 / s[Math.floor(s.length * 0.25)]);
           this.period = 1000 / this.refresh;
         }
       }

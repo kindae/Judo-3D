@@ -6,6 +6,12 @@ import { PHASE } from './phases.js';
 import { TATAMI_H } from '../world/dojo.js';
 
 const SPEED = 1.3;
+const _mid = new THREE.Vector3();
+const _p2 = new THREE.Vector3();
+const _away = new THREE.Vector3();
+const _side = new THREE.Vector3();
+const _target = new THREE.Vector3();
+const _left = new THREE.Vector3();
 const DIST = 2.5;
 
 export class Referee extends Fighter {
@@ -45,9 +51,9 @@ export class Referee extends Fighter {
     this.stamina = MAX_STAMINA;
     const a = m.player;
     const b = m.cpu;
-    let mid = new THREE.Vector3().addVectors(a.position, b.position).multiplyScalar(0.5);
+    const mid = _mid.addVectors(a.position, b.position).multiplyScalar(0.5);
     if (a.isLying() || b.isLying()) {
-      mid = a.pelvisWorld().add(b.pelvisWorld()).multiplyScalar(0.5);
+      a.pelvisWorld(mid).add(b.pelvisWorld(_p2)).multiplyScalar(0.5);
       mid.y = TATAMI_H;
     }
     this.look.copy(mid);
@@ -59,12 +65,12 @@ export class Referee extends Fighter {
     }
     // en face de la caméra, de l'autre côté des combattants : visible sans masquer l'action
     const cam = m.app.camera;
-    const away = new THREE.Vector3().subVectors(mid, cam.position).setY(0);
+    const away = _away.subVectors(mid, cam.position).setY(0);
     if (away.length() < 0.1) away.set(0, 0, -1);
     away.normalize();
-    const side = new THREE.Vector3(-away.z, 0, away.x);
+    const side = _side.set(-away.z, 0, away.x);
     const dir = away.add(side.multiplyScalar(0.55)).normalize();
-    const target = mid.clone().addScaledVector(dir, DIST);
+    const target = _target.copy(mid).addScaledVector(dir, DIST);
     target.x = THREE.MathUtils.clamp(target.x, -6.2, 6.2);
     target.z = THREE.MathUtils.clamp(target.z, -6.2, 6.2);
     target.y = TATAMI_H;
@@ -73,10 +79,10 @@ export class Referee extends Fighter {
     if (delta.length() < 0.25) {
       if (!this.cur.startsWith('ref_') || (this.cur === 'ref_osaekomi' && m.phase !== PHASE.OSAEKOMI)) this.play('ref_idle', 0.3);
     } else {
-      const step = delta.clone().normalize().multiplyScalar(Math.min(SPEED * dt, delta.length()));
+      const step = delta.setLength(Math.min(SPEED * dt, delta.length()));
       this.position.add(step);
       const fwd = this.forward();
-      const left = new THREE.Vector3(fwd.z, 0, -fwd.x);
+      const left = _left.set(fwd.z, 0, -fwd.x);
       const f = step.dot(fwd);
       const l = step.dot(left);
       this.play(Math.abs(f) >= Math.abs(l) ? (f > 0 ? 'rwalk_fwd' : 'rwalk_back') : l > 0 ? 'rwalk_left' : 'rwalk_right', 0.25);
